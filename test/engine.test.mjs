@@ -46,7 +46,10 @@ async function fixture(t, runner = new StubRunner()) {
 }
 
 test('workflow includes separate test/prod verification writebacks and scoped prompts', () => {
-  assert.equal(WORKFLOW_TEMPLATE.length, 19);
+  assert.equal(WORKFLOW_TEMPLATE.length, 16);
+  for (const removed of ['selftest', 'test-verify', 'prod-verify']) {
+    assert.equal(WORKFLOW_TEMPLATE.find(x => x.id === removed), undefined);
+  }
   assert.deepEqual(WORKFLOW_TEMPLATE.filter(x => /writeback/.test(x.id)).map(x => x.id), ['test-writeback', 'prod-writeback']);
   const run = { id: 'run', title: 'T', description: 'D', workspacePath: '/repo', options: {} };
   const testPrompt = buildPrompt({ run, step: WORKFLOW_TEMPLATE.find(x => x.id === 'test-writeback') });
@@ -57,6 +60,16 @@ test('workflow includes separate test/prod verification writebacks and scoped pr
   assert.match(prodPrompt, /changeInfo/);
   assert.notEqual(testPrompt, prodPrompt);
   assert.match(buildPrompt({ run, step: WORKFLOW_TEMPLATE.find(x => x.id === 'create') }), /TAPD MCP/);
+  const mrIndex = WORKFLOW_TEMPLATE.findIndex(x => x.id === 'mr');
+  const remoteReviewIndex = WORKFLOW_TEMPLATE.findIndex(x => x.id === 'remote-review');
+  const ciIndex = WORKFLOW_TEMPLATE.findIndex(x => x.id === 'ci');
+  assert.equal(remoteReviewIndex, mrIndex + 1);
+  assert.equal(ciIndex, remoteReviewIndex + 1);
+  assert.equal(WORKFLOW_TEMPLATE[remoteReviewIndex].group, '发布准备');
+  const localReview = WORKFLOW_TEMPLATE.find(x => x.id === 'local-review');
+  assert.ok(localReview.skillPaths.some(p => p.endsWith('/agy-review/SKILL.md')));
+  assert.match(buildPrompt({ run, step: localReview }), /agy-review/);
+  assert.match(buildPrompt({ run, step: WORKFLOW_TEMPLATE.find(x => x.id === 'mr') }), /确认性步骤/);
 });
 
 test('history switching does not change running work and global scheduler serializes requirements', async t => {
@@ -116,7 +129,8 @@ test('full preview digest rejects stale approval and confirmation continues the 
   const { engine, runner, create, store } = await fixture(t);
   const run = await create();
   const staged = engine.get(run.id);
-  for (const step of staged.steps) if (WORKFLOW_TEMPLATE.findIndex(x => x.id === step.id) < 11) step.status = 'succeeded';
+  const changelogIndex = WORKFLOW_TEMPLATE.findIndex(x => x.id === 'changelog');
+  for (const step of staged.steps) if (WORKFLOW_TEMPLATE.findIndex(x => x.id === step.id) < changelogIndex) step.status = 'succeeded';
   staged.currentStepId = 'changelog'; store.saveRun(staged);
   await engine.control(run.id, { action: 'start' });
   await until(() => runner.calls.length === 1);
@@ -134,7 +148,7 @@ test('full preview digest rejects stale approval and confirmation continues the 
   assert.match(runner.calls[1].prompt, /完整 changeInfo 内容/);
   runner.finish(1);
   await until(() => engine.get(run.id).status === 'paused');
-  assert.equal(engine.get(run.id).currentStepId, 'test-verify');
+  assert.equal(engine.get(run.id).currentStepId, 'test-writeback');
   assert.equal(engine.get(run.id).artifacts.length, 1);
 });
 
@@ -262,8 +276,8 @@ test('auto-continue reaches every workflow node and stops for real content confi
     execute(input) {
       const handle = super.execute(input);
       const index = this.calls.length - 1;
-      const firstPreview = input.step.id === 'changelog' && input.step.attempts.length === 1;
-      queueMicrotask(() => this.finish(index, firstPreview ? turn('needs_input', { confirmationRequired: true, details: '完整变更预览', summary: '等待确认' }) : turn()));
+      const firstPreview = ['mr', 'changelog'].includes(input.step.id) && input.step.attempts.length === 1;
+      queueMicrotask(() => this.finish(index, firstPreview ? turn('needs_input', { confirmationRequired: true, details: input.step.id === 'mr' ? '源分支 feature/workflow-test -> 目标分支 release_20261209' : '完整变更预览', summary: '等待确认' }) : turn()));
       return handle;
     }
   }
@@ -272,10 +286,68 @@ test('auto-continue reaches every workflow node and stops for real content confi
   const run = await create({ options: { createRequirement: true, testConfig: true, prodConfig: true, mergeBack: true, autoContinue: true } });
   await engine.control(run.id, { action: 'start' });
   await until(() => engine.get(run.id).status === 'awaiting_input');
-  assert.equal(engine.get(run.id).currentStepId, 'changelog');
+  assert.equal(engine.get(run.id).currentStepId, 'mr');
+  assert.equal(engine.get(run.id).checkpoint.kind, 'approval');
+  assert.equal(runner.calls.length, 8);
+  await engine.control(run.id, { action: 'approve', digest: engine.get(run.id).checkpoint.digest });
+  await until(() => engine.get(run.id).status === 'awaiting_input' && engine.get(run.id).currentStepId === 'changelog');
   assert.equal(runner.calls.length, 12);
   await engine.control(run.id, { action: 'approve', digest: engine.get(run.id).checkpoint.digest });
+  await until(() => engine.get(run.id).status === 'awaiting_input' && engine.get(run.id).currentStepId === 'test-writeback');
+  assert.equal(engine.get(run.id).checkpoint.kind, 'verify');
+  assert.equal(runner.calls.length, 13);
+  await engine.control(run.id, { action: 'answer', choice: 'pass', digest: engine.get(run.id).checkpoint.digest });
+  await until(() => engine.get(run.id).status === 'awaiting_input' && engine.get(run.id).currentStepId === 'prod-writeback');
+  assert.equal(engine.get(run.id).checkpoint.kind, 'verify');
+  assert.match(runner.calls[13].prompt, /测试环境验证通过/);
+  assert.equal(runner.calls.length, 15);
+  await engine.control(run.id, { action: 'answer', choice: 'pass', digest: engine.get(run.id).checkpoint.digest });
   await until(() => engine.get(run.id).status === 'completed');
-  assert.equal(runner.calls.length, 20);
+  assert.match(runner.calls[15].prompt, /正式环境验证通过/);
+  assert.equal(runner.calls.length, 18);
   assert.ok(engine.get(run.id).steps.every(x => x.status === 'succeeded'));
+});
+
+test('clarify step is named 需求澄清 and supports human-in-the-loop question list', async t => {
+  const { engine, runner, create } = await fixture(t);
+  const run = await create();
+  const clarify = run.steps.find(step => step.id === 'clarify');
+  assert.equal(clarify.name, '需求澄清');
+  await engine.control(run.id, { action: 'start' });
+  await until(() => runner.calls.length === 1);
+  assert.match(runner.calls[0].prompt, /Human-in-the-Loop/);
+  assert.match(runner.calls[0].prompt, /questions/);
+  runner.finish(0, turn('needs_input', {
+    summary: '需求存在两处待确认细节',
+    questions: ['弹窗是否需要支持富文本图片？', '移动端是否同步展示？'],
+  }));
+  await until(() => engine.get(run.id).status === 'awaiting_input');
+  assert.deepEqual(engine.get(run.id).checkpoint.questions, ['弹窗是否需要支持富文本图片？', '移动端是否同步展示？']);
+  await engine.control(run.id, { action: 'answer', text: 'Q1: 支持图片\nQ2: 仅桌面端', digest: engine.get(run.id).checkpoint.digest });
+  await until(() => runner.calls.length === 2);
+  assert.match(runner.calls[1].prompt, /支持图片/);
+});
+
+test('manual skip interrupts a running or awaiting step, advances workflow, and supports skipping future pending steps', async t => {
+  const { engine, runner, create, store } = await fixture(t);
+  const run = await create({ options: { createRequirement: false, autoContinue: true } });
+
+  // Skip a future pending step before reaching it
+  await engine.control(run.id, { action: 'skip', stepId: 'branch', reason: '分支已手工就绪' });
+  assert.equal(engine.get(run.id).steps.find(s => s.id === 'branch').status, 'skipped');
+  assert.equal(engine.get(run.id).currentStepId, 'clarify');
+
+  // Start clarify and manually skip it while running
+  await engine.control(run.id, { action: 'start' });
+  await until(() => runner.calls.length === 1);
+  const skipping = engine.control(run.id, { action: 'skip', stepId: 'clarify' });
+  assert.equal(runner.calls[0].canceled, true);
+  runner.finish(0, null, { wasCanceled: true, exitCode: null });
+  const afterSkip = await skipping;
+  assert.equal(afterSkip.steps.find(s => s.id === 'clarify').status, 'skipped');
+  // Since branch was already skipped, workflow should advance directly to develop and run its preflight
+  assert.equal(afterSkip.currentStepId, 'develop');
+  await until(() => engine.get(run.id).status === 'awaiting_input');
+  const events = store.events(run.id);
+  assert.ok(events.some(e => e.type === 'step.skipped' && e.stepId === 'clarify'));
 });

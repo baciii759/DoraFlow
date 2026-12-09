@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -5,28 +6,46 @@ const skills = (...names) => names.map(name => path.join(os.homedir(), '.codex',
 
 export const WORKFLOW_TEMPLATE = [
   { id: 'create', name: '创建需求', group: '需求准备', optional: true, option: 'createRequirement', skillPaths: skills('tapd-clarify-split-child') },
-  { id: 'clarify', name: '需求读取与澄清', group: '需求准备', optional: false, skillPaths: [] },
+  { id: 'clarify', name: '需求澄清', group: '需求准备', optional: false, skillPaths: [] },
   { id: 'branch', name: '分支与环境准备', group: '需求准备', optional: false, skillPaths: skills('tapd-gongfeng-feature-branch') },
   { id: 'develop', name: '需求开发', group: '开发与评审', optional: false, skillPaths: skills('tapd-gongfeng-feature-branch') },
   { id: 'test-config', name: '测试环境配置', group: '开发与评审', optional: true, option: 'testConfig', skillPaths: skills('rainbow-feature-whitelist') },
-  { id: 'selftest', name: '本地自测', group: '开发与评审', optional: false, skillPaths: [] },
-  { id: 'local-review', name: '本地代码 Review', group: '开发与评审', optional: false, skillPaths: skills('code-review') },
+  { id: 'local-review', name: '本地代码 Review', group: '开发与评审', optional: false, skillPaths: skills('agy-review') },
   { id: 'push', name: '提交与推送', group: '开发与评审', optional: false, skillPaths: skills('gongfeng-story-commit-push') },
-  { id: 'remote-review', name: '远端 Review 与修复', group: '开发与评审', optional: false, skillPaths: skills('gongfeng-merge-mr') },
   { id: 'mr', name: '发布分支 MR', group: '发布准备', optional: false, skillPaths: skills('gongfeng-release-mr') },
+  { id: 'remote-review', name: '远端 Review 与修复', group: '发布准备', optional: false, skillPaths: skills('gongfeng-merge-mr') },
   { id: 'ci', name: 'CI 检查与合并', group: '发布准备', optional: false, skillPaths: skills('03-skill', 'gongfeng-merge-mr') },
   { id: 'changelog', name: '填写蓝绿变更日志', group: '发布准备', optional: false, skillPaths: skills('smurfs-change-log') },
-  { id: 'test-verify', name: '测试环境验证', group: '环境验证', optional: false, skillPaths: skills('refresh-woa-local-auth') },
   { id: 'test-writeback', name: '填写测试验证情况', group: '环境验证', optional: false, skillPaths: skills('smurfs-change-log') },
   { id: 'prod-config', name: '正式环境配置', group: '环境验证', optional: true, option: 'prodConfig', skillPaths: skills('rainbow-feature-whitelist') },
-  { id: 'prod-verify', name: '正式环境验证', group: '环境验证', optional: false, skillPaths: skills('refresh-woa-local-auth') },
   { id: 'prod-writeback', name: '填写正式验证情况', group: '环境验证', optional: false, skillPaths: skills('smurfs-change-log') },
   { id: 'tapd', name: '更新需求交付记录', group: '交付收尾', optional: false, skillPaths: skills('tapd-story-status-transition') },
   { id: 'mergeback', name: 'release 合回主干', group: '交付收尾', optional: true, option: 'mergeBack', skillPaths: skills('gongfeng-merge-mr') },
 ];
 
 export const workflowTemplate = WORKFLOW_TEMPLATE;
-export const CODE_EDIT_STEPS = new Set(['develop', 'selftest', 'local-review', 'push', 'remote-review', 'ci']);
+export const CODE_EDIT_STEPS = new Set(['develop', 'local-review', 'push', 'remote-review', 'ci']);
+export const APPROVAL_REQUIRED_STEPS = new Set(['mr', 'changelog']);
+
+export const VERIFY_WRITEBACK_STEPS = {
+  'test-writeback': {
+    heading: '确认测试环境验证情况',
+    message: '在测试环境完成验证后，点击下方按钮确认验证情况，系统将自动调用蓝绿工具更新对应数据。',
+    actions: [
+      { id: 'pass', label: '测试验证通过', primary: true, text: '用户已确认：测试环境验证通过。请直接调用蓝绿工具 POST /api/updateMrTestVerify 将本次发布记录更新为测试验证通过并回读核实。' },
+      { id: 'fail', label: '测试验证未通过', primary: false, danger: true, text: '用户已确认：测试环境验证未通过。请直接调用蓝绿工具 POST /api/updateMrTestVerify 将本次发布记录更新为测试验证未通过并回读核实。' },
+    ],
+  },
+  'prod-writeback': {
+    heading: '确认正式环境验证情况',
+    message: '在正式环境完成验证后，点击下方按钮确认验证情况，系统将自动调用蓝绿工具更新对应数据。',
+    actions: [
+      { id: 'pass', label: '正式验证通过', primary: true, text: '用户已确认：正式环境验证通过（changeInfo.status = 0 验证通过）。请直接调用蓝绿工具 POST /api/updateMergeRequest 更新对应记录并回读核实。' },
+      { id: 'issue', label: '存在问题（无需回滚）', primary: false, text: '用户已确认：正式环境存在问题但无需回滚（changeInfo.status = 1 存在问题但无需回滚）。请直接调用蓝绿工具 POST /api/updateMergeRequest 更新对应记录并回读核实。' },
+      { id: 'rollback', label: '严重故障（需回滚）', primary: false, danger: true, text: '用户已确认：正式环境存在严重故障需回滚（changeInfo.status = 2 严重故障需回滚）。请直接调用蓝绿工具 POST /api/updateMergeRequest 更新对应记录并回读核实。' },
+    ],
+  },
+};
 
 export function createSteps(options = {}) {
   return WORKFLOW_TEMPLATE.map(({ option, ...definition }) => ({
@@ -38,23 +57,20 @@ export function createSteps(options = {}) {
 
 const instructions = {
   create: '根据用户的描述自动创建 TAPD 需求。先通过 TAPD MCP、已有 Skill 的适用上下文及已有项目记录推断正确项目和父项，不要求用户预填标题、项目或仓库。核对父需求类型，按 Feature → MF → Story 层级创建；查询已有同一需求以防重复，写后回读。通用建单不能盲用固定父需求 Skill：只有父项确实匹配时才使用其固定项目，否则使用 TAPD MCP 实时 schema。只有项目或父项确实无法唯一推断时，才在当前工作流中提出针对性问题。完成后将已核实的需求标题、正文及链接写入 outputs.title/description/tapdUrl；不得用推测标题声称建单成功。不要开发代码。',
-  clarify: '通过 TAPD MCP 读取已有需求的真实标题、正文、必要链接和附件，或整理刚创建需求的信息。将真实标题和正文写入 outputs.title/description，结合相关仓库明确边界、依赖与验收标准。优先从 TAPD 关联分支/提交/工蜂仓库、相关 Skill 和给出的代码定位线索识别目标仓库，可在 discoveryRoots 内只读定位；确认真实 Git 根目录后写入 outputs.workspacePath。私有 bootstrap 目录不是业务仓库，不能在其中开发，也不能把 Flow 工作台自身当作默认业务项目。能推断的信息自行处理，不要求用户填写初始化表单；确实存在影响实现的歧义时在工作流中提出具体问题。若需求确实涉及测试或正式 Rainbow 配置，可通过 outputs.requiredSteps 启用对应可选节点。只做读取与澄清，不修改代码、不创建 MR、不改变业务配置。保存可审阅的验收清单。',
+  clarify: '通过 TAPD MCP 读取已有需求的真实标题、正文、必要链接和附件，或整理刚创建需求及用户上传图片附件的信息。将真实标题和正文写入 outputs.title/description，结合相关仓库明确边界、依赖与验收标准。优先从 TAPD 关联分支/提交/工蜂仓库、相关 Skill 和给出的代码定位线索识别目标仓库，可在 discoveryRoots 内只读定位；确认真实 Git 根目录后写入 outputs.workspacePath。私有 bootstrap 目录不是业务仓库，不能在其中开发，也不能把 DoraFlow 工作台自身当作默认业务项目。Human-in-the-Loop 澄清规则：仔细排查需求描述、截图与代码上下文中是否存在不明确之处（例如交互细节、边界条件、异常兜底、兼容范围、权限或验收口径）；只要存在需要用户拍板或补充的不明确问题，必须返回 status="needs_input"、confirmationRequired=false，在 questions 数组中输出清晰、具体、可逐条回答的问题列表（必要时给出推荐选项），并在 details 中总结已明确的上下文与待确认点，等待用户回答后再继续。若需求已完全清晰或用户已完成全部问题澄清，则返回 status="completed"，保存可审阅的验收清单。若需求确实涉及测试或正式 Rainbow 配置，可通过 outputs.requiredSteps 启用对应可选节点。只做读取与澄清，不修改代码、不创建 MR、不改变业务配置。',
   branch: '若当前仍是 bootstrap 目录，先根据需求的 TAPD 关联记录、工蜂仓库及 discoveryRoots 只读定位真实目标 Git 仓库，在 outputs.workspacePath 返回已验证根目录；不要在 bootstrap 中 git init 或开发，也不默认选 Flow 自身。随后检查目标仓库 origin、分支、HEAD、未提交修改和适用 AGENTS，创建或复用需求对应的非 master 特性分支。保存用户已有变更，禁止自动 stash、discard 或覆盖无关工作；只有仓库无法推断或分支切换确实不安全时才在工作流中询问。此节点只准备分支和必要本地环境，不实现业务、不提交推送。若必须创建 worktree，遵守用户配置的 worktree 路径并按可用能力关联记录。',
   develop: '在确认的非 master 特性分支实现已澄清需求，复用仓库已有组件及接口契约，严格控制需求范围，保留无关修改。不得提交或推送，不部署、不切流。输出实际改动说明与待自测事项。需求列表发生修改时，提醒用户亲自检查控制台需求列表，不代替用户执行此项检查。',
   'test-config': '只处理测试环境的 Rainbow 配置。通过已配置的 Rainbow MCP 获取准确 appid/env/group/cluster、线上版本和草稿状态，再按实际契约修改并回读下发结果。代码 Skill 不能证明平台配置已存在。若当前 Codex 未连接 Rainbow MCP 或权限不足，返回 blocked，说明所缺能力；不要从其他应用提取或复制凭据。不要变更正式环境。',
-  selftest: '按本次改动运行适用的 lint、类型检查、构建及聚焦测试。先检查仓库脚本和已有测试；修复本次引入的失败，保留无关基线失败的证据。不要重复实现低价值镜像测试。检查 diff/status，排除临时代理地址、个人环境请求头、调试 API 列表、拦截器及断言。需求列表变更需保留用户亲自检查控制台需求列表的提醒，不能代验。输出真实命令、结果与报告。',
-  'local-review': '对当前需求差异执行本地代码评审，关注逻辑、异常与并发、需求一致性和交互。使用已有 code-review Skill；用户没有指定 agy/Cursor 时不擅自启用特定模型。只修复已核实的问题，修改后复测并复查，输出问题处理记录。不得提交推送或部署。',
-  push: '对比目标分支 diff，检查需求相关文件、当前分支、HEAD、未提交修改和 remote。仅提交需求业务变更并推送非 master 分支，正确关联 TAPD。即使提交 Skill 跳过 hooks，也必须确认前序自测和本次最新改动的检查结果；不能以提交成功替代自测。不要推送 master 或混入其他人的修改。',
-  'remote-review': '为当前需求定位适当的工蜂 MR 或独立 Commit Review 入口；它不必强绑到稍后的发布 MR。读取人工及 AI 评审意见，核实后修复、复测、提交推送，再通过工蜂 MCP 回复并解决已验证的意见；不得替他人批准评审。基于最新 SHA 复查。若没有同名 gongfeng review fix CLI，使用已有工蜂 MCP 原子工具完成闭环，不假设安装命令。不要合入发布分支。',
-  mr: '核对需求特性分支、远端最新 SHA 和北京时间当天的 release_yyyymmdd 目标分支。查重后创建或更新发布 MR，保留链接和源/目标分支。此节点不合并 MR；合并在下一节点 CI 与审批通过后进行。目标 release 缺失时不能自行创建或改用 master。',
+  'local-review': '对当前需求差异执行本地代码评审，关注逻辑、异常与并发、需求一致性和交互。优先使用 agy-review Skill 执行代码审查。只修复已核实的问题，修改后复测并复查，输出问题处理记录。不得提交推送或部署。',
+  push: '对比目标分支 diff，检查需求相关文件、当前分支、HEAD、未提交修改和 remote。仅提交需求业务变更并推送非 master 分支，正确关联 TAPD。提交前确认本次最新改动没有明显构建或检查问题；不要推送 master 或混入其他人的修改。',
+  mr: '通过工蜂 MCP 查询当前仓库近期发布 MR 及远端 release_* 分支（结合北京时间当天 release_yyyymmdd），核对需求特性分支与远端最新 SHA，判断本次应该合入的单个目标发布分支并查重已有 MR。此节点为确认性步骤：首次执行必须返回 status="needs_input"、confirmationRequired=true，在 summary 中只输出简洁的推荐分支（格式如「推荐目标分支：release_20261208」），details 最多一两句话简述依据，questions 保持为空数组，artifacts 保持为空数组；确认前严禁创建或更新 MR。收到用户确认后，以本轮用户确认（或用户在输入框直接修改后提交）的目标分支为准，核对目标分支存在性后直接创建或更新发布 MR 并回读链接与源/目标分支。此节点不合并 MR；合并在后续远端 Review、CI 检查与审批通过后进行。目标 release 缺失时不能自行创建或改用 master。',
+  'remote-review': '强依赖上一节点「发布分支 MR」：必须基于上一节点创建或更新的发布 MR（从已知上下文或工蜂 MCP 定位该发布 MR），读取该 MR 触发的远端 AI Review 及人工评审意见；若发布 MR 尚未创建，不得另建独立 Commit Review，直接返回 blocked 说明需先完成发布分支 MR。逐条核实评审意见后在特性分支修复、复测、提交推送，再通过工蜂 MCP 回复并解决已验证意见；不得替他人批准评审，也不要合入发布分支。基于最新 SHA 复查评审状态。',
   ci: '检查发布 MR 最终提交的 CI、冲突和必要审批。工蜂状态、DevOps MCP 及 03 CLI 可查询检测和失败上下文；若失败，定位并修复本次引入的问题、复测、推送，再重新检查最新 SHA。不能把无状态当通过，不能跳过失败检测。所有条件满足后，按已授权工作流通过工蜂 MR 受控合并，回读 merged。禁止部署、切流、dtools。',
   changelog: '严格使用 smurfs-change-log Skill。先确定 flowId/moduleName/发布分支及本人记录，读取真实 MR diff/TAPD，生成全部完整变更预览。首次执行或内容变化时，必须返回 needs_input、confirmationRequired:true，details 和 artifact 中给出完整预览及 digest，等待本应用用户确认；确认前绝对不能 POST 写入。只有本轮输入包含对该份确切预览的确认，才直接 API 写入并逐条回读。严禁用浏览器表单保存替代接口。',
-  'test-verify': '确认测试环境目标版本已就绪；不执行部署。通过已配置的 Computer Use/Browser Use 在真实浏览器验证已确认用例，记录 URL、版本、动作、实际结果与证据。缺少地址、数据、登录或人工因素时返回 needs_input，不声称验收通过。需求列表本身的控制台核验由用户亲自完成，该项不能代验；其余已授权的测试可以执行。此节点不写蓝绿验证字段。',
-  'test-writeback': '先读取上一测试验证节点的真实结论和证据，再定位蓝绿发布单及记录。测试结果必须使用独立 POST /api/updateMrTestVerify，请求 {id,testVerifyStatus:0|1}；通过 schema/现行平台契约核对 0/1 含义，不凭值猜通过/失败。回读 testVerifyStatus/testVerifier/testVerifyTime，留意 linkedMrs 主从传播与作者范围。不要写 observation 或正式 changeInfo.status 来代替测试结果。只使用本次合法临时认证，不提取保存 Cookie。未完成实际验证时不得填写通过。',
+  'test-writeback': '依据本轮用户点击确认的测试验证结论，定位蓝绿发布单及本人记录。测试结果必须使用独立接口 POST /api/updateMrTestVerify，请求 {id,testVerifyStatus:0|1}；先通过 schema/现行平台契约核对 0/1 含义，不凭值猜通过/失败。写后回读 testVerifyStatus/testVerifier/testVerifyTime，留意 linkedMrs 主从传播与作者范围。不要写 observation 或正式 changeInfo.status 来代替测试结果。只使用本次合法临时认证，不提取保存 Cookie。未收到用户确认结论时不得写入。',
   'prod-config': '只处理正式环境的 Rainbow 配置。核对具体 app/env/group/cluster、目标代码兼容性、当前线上版与预期变更；依据真实需求创建版本、按平台权限与审批发布，并回读线上版本及下发结果。配置缺少必要值或不兼容时询问；未挂载 MCP 或权限不足时 blocked。不得部署代码、切流或改变测试配置。',
-  'prod-verify': '确认正式环境目标版本和配置已就绪，不执行发布或切流。通过真实 Computer Use/Browser Use 验证目标功能及必要边界，记录版本、URL、动作、结果、截图/报告及观察结论。缺少登录、数据或环境条件时询问，不伪造验证。控制台需求列表由用户亲自核验，不代验。此节点不填写蓝绿结果。',
-  'prod-writeback': '读取正式环境的实际验证结论，核对蓝绿发布单/模块/本人记录。正式结果通过 POST /api/updateMergeRequest 更新完整 changeInfo 中的 status：0 验证通过、1 存在问题但无需回滚、2 严重故障需回滚；先核对现行平台契约。保留未知字段及关联关系，写前回读防并发覆盖，写后再次核实。不能改用测试的 testVerifyStatus，也不能把待验证标为通过。此节点不执行回滚或部署。',
-  tapd: '依据已完成的开发、评审及真实测试/正式验证结果，更新 TAPD 交付评论与状态。先核对项目工作流和权限，写后回读；不能把未发布/未验证需求标为已发布。关联实际 MR、版本及验证证据，避免重复评论。若某些验证明确由用户完成，要求其结论后再归档。',
+  'prod-writeback': '依据本轮用户点击确认的正式验证结论，核对蓝绿发布单/模块/本人记录。正式结果通过 POST /api/updateMergeRequest 更新完整 changeInfo 中的 status：0 验证通过、1 存在问题但无需回滚、2 严重故障需回滚；先核对现行平台契约。保留未知字段及关联关系，写前回读防并发覆盖，写后再次核实。不能改用测试的 testVerifyStatus，也不能在未收到用户确认时把待验证标为通过。此节点不执行回滚或部署。',
+  tapd: '依据已完成的开发、评审及用户确认并回写的测试/正式验证结果，更新 TAPD 交付评论与状态。先核对项目工作流和权限，写后回读；不能把未发布/未验证需求标为已发布。关联实际 MR、版本及验证记录，避免重复评论。',
   mergeback: '按仓库策略核对已验证 release 分支与 master 的差异，通过 MR 发起并在必要审批/CI 满足后受控合回 master。禁止直接推送、强推、删除或重写 master。已存在相同 MR 时复用；已合入时只回读结果，不重复操作。',
 };
 
@@ -64,6 +80,17 @@ export function buildPrompt({ run, step, previousResults = [], userInput, approv
   const enabledSkills = Array.isArray(plugins?.skills)
     ? plugins.skills.filter(item => item.enabled !== false && (!Array.isArray(item.steps) || !item.steps.length || item.steps.includes(step.id)))
     : [];
+  const prioritySkills = enabledSkills.filter(item => item.source !== 'skill-hub' || (Array.isArray(item.steps) && item.steps.includes(step.id)));
+  const hubCatalogSkills = enabledSkills.filter(item => item.source === 'skill-hub' && (!Array.isArray(item.steps) || !item.steps.length));
+  const hubDir = typeof plugins?.skillHub?.localDir === 'string' ? plugins.skillHub.localDir : '';
+  const resolveDefaultSkillPath = skillPath => {
+    if (hubDir) {
+      const skillName = path.basename(path.dirname(skillPath));
+      const fromHub = path.join(hubDir, 'skills', 'codex', skillName, 'SKILL.md');
+      if (fs.existsSync(fromHub)) return fromHub;
+    }
+    return skillPath;
+  };
   const context = {
     workflowId: run.id, title: run.title, description: run.description, tapdUrl: run.tapdUrl,
     parentTapdUrl: run.parentTapdUrl || '', workspacePath: run.workspacePath,
@@ -76,16 +103,23 @@ export function buildPrompt({ run, step, previousResults = [], userInput, approv
     })),
     plugins: {
       agentMode: plugins?.agent?.mode || 'cli',
+      skillHub: plugins?.skillHub?.syncedAt ? { repoUrl: plugins.skillHub.repoUrl, commit: plugins.skillHub.commit, count: plugins.skillHub.count } : null,
       mcps: enabledMcps.map(({ id, name, transport, url, command, description }) => ({ id, name, transport, url, command, description })),
-      skills: enabledSkills.map(({ id, name, path: skillPath, description, steps }) => ({ id, name, path: skillPath, description, steps })),
+      skills: prioritySkills.map(({ id, name, path: skillPath, description, steps }) => ({ id, name, path: skillPath, description, steps })),
     },
-    previousResults: previousResults.slice(-19),
+    previousResults: previousResults.slice(-16),
   };
-  const customSkillNotes = enabledSkills.length
-    ? `- 平台已独立启用以下 Skill 插件，按需读取并应用：\n${enabledSkills.map(s => `  - ${s.name}${s.path ? `（${s.path}）` : ''}${s.instructions ? `：${s.instructions.slice(0, 400)}` : s.description ? `：${s.description}` : ''}`).join('\n')}`
-    : '';
-  const defaultSkillNotes = definition.skillPaths.length
-    ? `- 若本机存在以下可选 Skill，可按本节点范围按需读取（不强依赖，未配置也可正常运行）：\n${definition.skillPaths.map(x => `  ${x}`).join('\n')}`
+  const customSkillNotes = [
+    prioritySkills.length
+      ? `- 平台已独立启用以下 Skill 插件，按需读取并应用：\n${prioritySkills.map(s => `  - ${s.name}${s.path ? `（${s.path}）` : ''}${s.instructions ? `：${s.instructions.slice(0, 400)}` : s.description ? `：${s.description}` : ''}`).join('\n')}`
+      : '',
+    hubCatalogSkills.length
+      ? `- 已从 Skill Hub 同步以下全局可用 Skill（按需读取对应 SKILL.md）：\n${hubCatalogSkills.map(s => `  - ${s.name}（${s.path}）`).join('\n')}`
+      : '',
+  ].filter(Boolean).join('\n');
+  const defaultSkillPaths = (definition?.skillPaths || []).map(resolveDefaultSkillPath);
+  const defaultSkillNotes = defaultSkillPaths.length
+    ? `- 若本机存在以下可选 Skill，可按本节点范围按需读取（不强依赖，未配置也可正常运行）：\n${defaultSkillPaths.map(x => `  ${x}`).join('\n')}`
     : '- 优先复用项目内的现有能力；需要其他 Skill 时读取适用文件。';
   return `你在执行本地 DoraFlow 工作流的单个节点。仅完成当前节点，不擅自推进后续节点。
 

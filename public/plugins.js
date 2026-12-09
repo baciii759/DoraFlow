@@ -2,7 +2,7 @@ const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 let token = '';
-let state = { config: null, capabilities: null, mode: 'cli' };
+let state = { config: null, capabilities: null, mode: 'cli', skillQuery: '' };
 let toastTimer;
 
 function toast(message, error = false) {
@@ -114,16 +114,38 @@ function render() {
       </div>
     </div>`).join('');
 
-  // Platform Skills
+  // Skill Hub metadata
+  const hub = config.skillHub || {};
+  const hubInput = $('#skill-hub-url');
+  if (hubInput && document.activeElement !== hubInput) {
+    hubInput.value = hub.repoUrl || 'https://git.woa.com/baciiipan/skill-hub';
+  }
+  const hubMeta = $('#skill-hub-meta');
+  if (hubMeta) {
+    hubMeta.textContent = hub.syncedAt
+      ? `已同步 ${hub.count || 0} 个 Skill${hub.branch ? ` · 分支 ${hub.branch}` : ''}${hub.commit ? ` · 提交 ${hub.commit}` : ''} · 更新于 ${new Date(hub.syncedAt).toLocaleString('zh-CN', { hour12: false })}`
+      : '点击「拉取 Skill 列表」从远程仓库同步最新 Skill 目录并直接用于工作流。';
+  }
+
+  // Platform & Hub Skills
   const platformSkills = Array.isArray(config.skills) ? config.skills : [];
   const discoveredSkills = (capabilities?.skills || []).filter(item => item.source === 'discovered');
+  const query = state.skillQuery.trim().toLowerCase();
+  const filteredSkills = query
+    ? platformSkills.filter(item => `${item.name} ${item.description || ''} ${item.hubGroup || ''} ${(item.steps || []).join(' ')}`.toLowerCase().includes(query))
+    : platformSkills;
   $('#skill-count').textContent = String(platformSkills.length);
-  $('#skill-platform-list').innerHTML = platformSkills.length
-    ? platformSkills.map(item => `
+  const toolbar = $('#skill-toolbar');
+  if (toolbar) toolbar.hidden = platformSkills.length <= 6;
+  const filterMeta = $('#skill-filter-meta');
+  if (filterMeta) filterMeta.textContent = query ? `匹配 ${filteredSkills.length} / ${platformSkills.length} 个` : `共 ${platformSkills.length} 个（已启用 ${platformSkills.filter(s => s.enabled !== false).length}）`;
+  $('#skill-platform-list').innerHTML = filteredSkills.length
+    ? filteredSkills.map(item => `
       <div class="pg-item">
         <div class="pg-item-main">
           <div class="pg-item-title">
             <strong>${escape(item.name)}</strong>
+            ${item.source === 'skill-hub' ? `<span class="pg-pill is-hub">Skill Hub${item.hubGroup ? ` · ${escape(item.hubGroup)}` : ''}</span>` : ''}
             <span class="pg-pill">${item.steps?.length ? escape(item.steps.join(', ')) : '全局'}</span>
             <span class="pg-pill ${item.enabled ? '' : 'is-muted'}">${item.enabled ? '已启用' : '已停用'}</span>
           </div>
@@ -134,7 +156,7 @@ function render() {
           <button type="button" class="pg-button pg-danger" data-skill-delete="${escape(item.id)}">移除</button>
         </div>
       </div>`).join('')
-    : '<p class="pg-empty">尚未添加独立 Skill 插件（可选，不影响平台核心使用）。</p>';
+    : `<p class="pg-empty">${query ? '没有匹配的 Skill。' : '尚未添加独立 Skill 插件（可点击上方一键拉取 Skill Hub 列表，或手动添加）。'}</p>`;
 
   $('#skill-discovered-wrap').hidden = !discoveredSkills.length;
   $('#skill-discovered-count').textContent = String(discoveredSkills.length);
@@ -249,6 +271,33 @@ $('#mcp-platform-list')?.addEventListener('click', async event => {
   } catch (error) {
     toast(error.message, true);
   }
+});
+
+$('#skill-hub-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const btn = $('#sync-skill-hub-btn');
+  btn.disabled = true;
+  const originalText = btn.textContent;
+  btn.textContent = '拉取中…';
+  try {
+    const data = await api('/api/plugins/skill-hub/sync', {
+      body: { repoUrl: $('#skill-hub-url').value.trim() },
+    });
+    state.config = data.config;
+    state.capabilities = data.capabilities;
+    render();
+    toast(`已同步 ${data.sync?.total ?? 0} 个 Skill（新增 ${data.sync?.added ?? 0}，更新 ${data.sync?.updated ?? 0}）。`);
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+});
+
+$('#skill-search')?.addEventListener('input', event => {
+  state.skillQuery = event.target.value || '';
+  render();
 });
 
 $('#skill-form')?.addEventListener('submit', async event => {

@@ -15,11 +15,18 @@
   height: 0;
 }
 
+html,
 body {
   margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body {
   min-width: 320px;
-  min-height: 100svh;
-  padding-top: 16px;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
 }
 
 button,
@@ -63,8 +70,8 @@ p {
 
 /* Floating Liquid Glass Navigation Bar */
 .rm-header {
-  position: sticky;
-  top: 14px;
+  flex: 0 0 auto;
+  position: relative;
   z-index: 10;
   isolation: isolate;
   overflow: hidden;
@@ -223,9 +230,13 @@ p {
 }
 
 .rm-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: min(1152px, 100%);
   margin: 0 auto;
-  padding: 46px 24px 42px;
+  padding: 24px 24px 32px;
 }
 
 .rm-pagehead {

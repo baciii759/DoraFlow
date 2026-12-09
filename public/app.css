@@ -2,12 +2,15 @@
 html,
 body {
   margin: 0;
-  min-height: 100%;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 html:has(#flow-studio),
 body:has(#flow-studio) {
   scrollbar-width: none;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 html:has(#flow-studio)::-webkit-scrollbar,
@@ -18,7 +21,7 @@ body:has(#flow-studio)::-webkit-scrollbar {
 }
 
 body {
-  padding: 18px;
+  padding: 0;
 }
 
 #flow-studio {
@@ -38,12 +41,13 @@ body {
   --flow-density: 1;
 
   width: 100%;
-  max-width: 1520px;
-  min-height: calc(100dvh - 36px);
-  margin: auto;
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
   position: relative;
   isolation: isolate;
-  overflow: clip;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   color: var(--flow-text);
@@ -53,9 +57,9 @@ body {
     rgba(255, 255, 255, 0.50) 55%,
     rgba(244, 249, 255, 0.60) 100%
   );
-  border: 1px solid var(--lg-border-light);
-  border-radius: 26px;
-  box-shadow: var(--lg-shadow-window), var(--lg-rim-inset);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   -webkit-backdrop-filter: var(--lg-blur-lg);
   backdrop-filter: var(--lg-blur-lg);
   text-align: left;
@@ -274,8 +278,9 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 62px;
-  padding: 13px 22px;
+  flex: 0 0 auto;
+  min-height: 54px;
+  padding: 9px 20px;
   border-bottom: 1px solid var(--lg-hairline);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.46) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
@@ -373,24 +378,28 @@ body {
   flex: 1 1 auto;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
-  min-height: calc(100dvh - 142px);
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Doraemon Sky Vibrancy Translucent Sidebar */
 #flow-studio .fs-sidebar {
   display: flex;
   flex-direction: column;
-  padding: 22px 12px 16px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 10px 10px;
   background: linear-gradient(180deg, rgba(232, 246, 255, 0.62) 0%, rgba(224, 242, 255, 0.42) 100%);
   border-right: 1px solid var(--lg-hairline);
 }
 
 #flow-studio .fs-sidehead {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 10px 18px;
+  padding: 0 8px 10px;
 }
 
 #flow-studio .fs-sidehead strong {
@@ -404,12 +413,17 @@ body {
 #flow-studio .fs-sidehead p {
   font-size: 11px;
   color: var(--apple-ink-tertiary);
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 #flow-studio .fs-groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
-  gap: 6px;
+  align-content: start;
+  gap: 3px;
 }
 
 #flow-studio .fs-group {
@@ -421,7 +435,7 @@ body {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 10px;
+  padding: 5px 8px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -464,18 +478,18 @@ body {
 
 #flow-studio .fs-step {
   width: 100%;
-  min-height: calc(36px * var(--flow-density));
+  min-height: calc(30px * var(--flow-density));
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin: 2px 0;
-  padding: 8px 11px;
+  gap: 8px;
+  margin: 1px 0;
+  padding: 5px 9px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: 11px;
   text-align: left;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 12.5px;
+  line-height: 1.35;
   color: var(--apple-ink-secondary);
   transition:
     background 160ms var(--apple-ease),
@@ -584,8 +598,9 @@ body {
 }
 
 #flow-studio .fs-sidefoot {
+  flex: 0 0 auto;
   margin-top: auto;
-  padding: 20px 6px 2px;
+  padding: 10px 6px 2px;
   border-top: 1px solid var(--lg-hairline);
 }
 
@@ -642,12 +657,17 @@ body {
 
 /* Main Translucent Workspace */
 #flow-studio .fs-main {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   background: rgba(255, 255, 255, 0.36);
 }
 
 #flow-studio .fs-taskhead {
-  padding: 28px 34px 22px;
+  flex: 0 0 auto;
+  padding: 16px 28px 12px;
 }
 
 #flow-studio .fs-task-top {
@@ -655,7 +675,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 6px;
 }
 
 #flow-studio .fs-eyebrow {
@@ -672,7 +692,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  margin-top: 12px;
+  margin-top: 7px;
   font-size: 12px;
   color: var(--apple-ink-secondary);
 }
@@ -967,14 +987,15 @@ body {
 
 /* Optical Liquid Glass Segmented Tabs + Lens */
 #flow-studio .fs-tabs {
+  flex: 0 0 auto;
   display: flex;
   position: relative;
   isolation: isolate;
   width: fit-content;
-  max-width: calc(100% - 68px);
+  max-width: calc(100% - 56px);
   gap: 2px;
   padding: 4px;
-  margin: 0 34px;
+  margin: 0 28px;
   border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 999px;
   background: rgba(0, 122, 198, 0.10);
@@ -1048,7 +1069,11 @@ body {
 
 /* Workspace Body */
 #flow-studio .fs-body {
-  padding: 26px 34px 26px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 28px 16px;
 }
 
 #flow-studio .fs-sectionmeta {
@@ -1056,16 +1081,16 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
   color: var(--apple-ink-tertiary);
   font-size: 12px;
   font-weight: 500;
 }
 
 #flow-studio .fs-detail-intro {
-  margin: 8px 0 22px;
+  margin: 6px 0 14px;
   font-size: 13px;
-  line-height: 1.75;
+  line-height: 1.65;
   color: var(--apple-ink-secondary);
 }
 
@@ -1165,10 +1190,11 @@ body {
 
 /* Recent Logs Glass Card */
 #flow-studio .fs-recent {
-  padding: 18px 22px;
-  margin: 0 34px 28px;
+  flex: 0 0 auto;
+  padding: 12px 18px;
+  margin: 0 28px 14px;
   border: 1px solid var(--lg-border-light);
-  border-radius: 20px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.54);
   box-shadow: var(--lg-shadow-pill), var(--lg-rim-subtle);
 }
@@ -1184,9 +1210,190 @@ body {
 #flow-studio .fs-loghead h3 {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  flex-wrap: wrap;
   color: var(--apple-ink-secondary);
   font-weight: 600;
+}
+
+/* Live LLM Streaming Output Indicator */
+#flow-studio .fs-stream-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+#flow-studio .fs-stream-pill.is-live {
+  background: var(--apple-blue-tint);
+  color: var(--apple-blue-text);
+}
+
+#flow-studio .fs-stream-pill.is-queued {
+  background: rgba(0, 122, 198, 0.08);
+  color: var(--apple-ink-secondary);
+}
+
+#flow-studio .fs-stream-pill.is-waiting {
+  background: var(--apple-amber-tint);
+  color: var(--apple-amber);
+}
+
+#flow-studio .fs-stream-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+#flow-studio .fs-stream-pill.is-live .fs-stream-dot {
+  background: var(--apple-blue);
+  animation: lg-pulse-dot 1.8s ease-in-out infinite;
+}
+
+#flow-studio .fs-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  margin-left: 1px;
+}
+
+#flow-studio .fs-typing-dots span {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+  animation: fs-typing-bounce 1.2s ease-in-out infinite;
+}
+
+#flow-studio .fs-typing-dots span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+#flow-studio .fs-typing-dots span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes fs-typing-bounce {
+  0%, 80%, 100% { opacity: 0.32; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+
+/* Loading Skeleton for Instant Transition */
+#flow-studio .fs-loading-skeleton {
+  display: grid;
+  gap: 14px;
+  padding: 6px 0;
+}
+
+#flow-studio .fs-skeleton-line,
+#flow-studio .fs-skeleton-card {
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.56) 25%, rgba(255, 255, 255, 0.88) 50%, rgba(255, 255, 255, 0.56) 75%);
+  background-size: 200% 100%;
+  animation: fs-shimmer 1.4s ease-in-out infinite;
+}
+
+#flow-studio .fs-skeleton-line.is-short {
+  width: 140px;
+  height: 14px;
+}
+
+#flow-studio .fs-skeleton-line.is-title {
+  width: min(320px, 70%);
+  height: 26px;
+}
+
+#flow-studio .fs-skeleton-card {
+  height: 140px;
+  border-radius: 20px;
+  border: 1px solid var(--lg-border-light);
+}
+
+@keyframes fs-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* Step Title Bar + Skip Button */
+#flow-studio .fs-step-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+#flow-studio .fs-skip-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* Prominent TAPD Link Card */
+#flow-studio .fs-tapd-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 150, 230, 0.24);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(232, 246, 255, 0.72) 100%);
+  box-shadow: 0 4px 16px -6px rgba(0, 134, 218, 0.14), inset 0 1px 0 #ffffff;
+}
+
+#flow-studio .fs-tapd-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+#flow-studio .fs-tapd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--apple-blue-tint);
+  color: var(--apple-blue-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+#flow-studio .fs-tapd-url {
+  min-width: 0;
+  font-family: var(--apple-font-mono);
+  font-size: 12px;
+  color: var(--apple-blue-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#flow-studio .fs-tapd-open {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+#flow-studio .fs-tapd-open:hover {
+  text-decoration: none;
 }
 
 #flow-studio .fs-textbutton {
@@ -1206,22 +1413,26 @@ body {
 
 #flow-studio .fs-logrow {
   display: grid;
-  grid-template-columns: 64px 42px minmax(0, 1fr);
-  gap: 10px;
-  padding: 5px 0;
+  grid-template-columns: 64px 44px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 0;
   font-size: 12px;
-  line-height: 1.75;
+  line-height: 1.7;
 }
 
 #flow-studio .fs-logrow time {
   color: var(--apple-ink-tertiary);
-  font: 11px/1.9 var(--apple-font-mono);
+  font: 11px/1.7 var(--apple-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 #flow-studio .fs-logtag {
   font-size: 11px;
   font-weight: 500;
   color: var(--apple-ink-tertiary);
+  white-space: nowrap;
 }
 
 #flow-studio .fs-logrow.is-confirm .fs-logtag {
@@ -1244,16 +1455,72 @@ body {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
+}
+
+#flow-studio .fs-log-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#flow-studio .fs-log-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+#flow-studio .fs-log-subbar .fs-detail-intro {
+  margin: 0;
+}
+
+#flow-studio .fs-log-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#flow-studio .fs-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.52);
+  color: var(--apple-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  transition: background 150ms var(--apple-ease), color 150ms var(--apple-ease), border-color 150ms var(--apple-ease), box-shadow 150ms var(--apple-ease);
+}
+
+#flow-studio .fs-filter-chip:hover {
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--apple-ink);
+}
+
+#flow-studio .fs-filter-chip[aria-pressed="true"] {
+  background: var(--apple-blue-tint);
+  border-color: rgba(0, 150, 230, 0.28);
+  color: var(--apple-blue-text);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 #flow-studio .fs-segment {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  background: rgba(118, 130, 152, 0.13);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: inset 0 1px 2px rgba(20, 36, 64, 0.06);
+  background: rgba(0, 122, 198, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 2px rgba(0, 72, 128, 0.06);
   border-radius: 999px;
 }
 
@@ -1277,12 +1544,18 @@ body {
 
 #flow-studio .fs-loglist {
   border-top: 1px solid var(--lg-hairline);
-  padding-top: 8px;
+  padding-top: 4px;
 }
 
-#flow-studio .fs-loglist .fs-logrow {
-  padding: 10px 0;
+/* Uniform 18px left gutter across both expandable and plain log rows so time/tag/message align strictly */
+#flow-studio .fs-loglist > .fs-logrow {
+  padding: 10px 0 10px 18px;
   border-bottom: 1px solid var(--lg-hairline);
+}
+
+#flow-studio .fs-loglist .fs-event-detail .fs-logrow {
+  padding: 10px 0;
+  border-bottom: 0;
 }
 
 #flow-studio .fs-log-empty {
@@ -1426,10 +1699,11 @@ body {
 
 /* Window Footer */
 #flow-studio .fs-footer {
+  flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 24px;
+  padding: 8px 20px;
   border-top: 1px solid var(--lg-hairline);
   background: rgba(255, 255, 255, 0.42);
   color: var(--apple-ink-tertiary);
@@ -1501,13 +1775,21 @@ body {
 #flow-studio .fs-checkpoint-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
   border-radius: 999px;
   background: var(--apple-blue-tint);
   color: var(--apple-blue-text);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
+}
+
+#flow-studio .fs-checkpoint-label .fs-icon,
+#flow-studio .fs-checkpoint-label svg {
+  width: 13px;
+  height: 13px;
 }
 
 #flow-studio .fs-checkpoint-message {
@@ -1531,6 +1813,53 @@ body {
   color: var(--apple-ink-secondary);
   font-size: 13px;
   line-height: 1.85;
+}
+
+/* Human-in-the-Loop Interactive Clarification Questions */
+#flow-studio .fs-qa-list {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+#flow-studio .fs-qa-item {
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+
+#flow-studio .fs-qa-q {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--apple-ink);
+  line-height: 1.65;
+}
+
+#flow-studio .fs-qa-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--apple-blue-tint);
+  color: var(--apple-blue-text);
+  font-size: 11px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+#flow-studio .fs-qa-input {
+  margin-top: 10px;
+  font-size: 13px;
+  padding: 10px 12px;
+  border-radius: 12px;
 }
 
 #flow-studio .fs-formfield {
@@ -1626,7 +1955,8 @@ body {
   color: var(--apple-ink);
 }
 
-#flow-studio .fs-markdown ul {
+#flow-studio .fs-markdown ul,
+#flow-studio .fs-markdown ol {
   margin: 9px 0;
   padding-left: 22px;
 }
@@ -1757,6 +2087,20 @@ body {
   padding: 12px 0 0;
 }
 
+#flow-studio .fs-context dd.fs-markdown {
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+#flow-studio .fs-context dd.fs-markdown > :first-child {
+  margin-top: 0;
+}
+
+#flow-studio .fs-context dd.fs-markdown > :last-child {
+  margin-bottom: 0;
+}
+
 #flow-studio .fs-context code {
   font-family: var(--apple-font-mono);
   font-size: 11px;
@@ -1798,7 +2142,7 @@ body {
 #flow-studio .fs-event-detail > summary {
   position: relative;
   list-style: none;
-  padding-left: 15px;
+  padding-left: 18px;
   cursor: pointer;
 }
 
@@ -1810,7 +2154,7 @@ body {
   content: "›";
   position: absolute;
   left: 2px;
-  top: 11px;
+  top: 12px;
   color: var(--apple-ink-tertiary);
   font-size: 15px;
   line-height: 1;
@@ -1821,12 +2165,8 @@ body {
   transform: rotate(90deg);
 }
 
-#flow-studio .fs-loglist .fs-event-detail .fs-logrow {
-  border-bottom: 0;
-}
-
 #flow-studio .fs-event-detail > .fs-code {
-  margin: 0 0 16px 15px;
+  margin: 0 0 14px 18px;
   font-size: 11px;
 }
 
@@ -2213,6 +2553,98 @@ body {
     bottom: 14px;
     border-radius: 16px;
   }
+}
+
+#flow-studio .fs-verify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+#flow-studio .fs-mr-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+#flow-studio .fs-mr-branch-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  font-family: var(--apple-font-mono);
+  font-size: 13px;
+}
+
+#flow-studio .fs-button.fs-danger {
+  color: #c62828;
+  border-color: rgba(229, 57, 53, 0.24);
+  background: rgba(229, 57, 53, 0.08);
+}
+
+#flow-studio .fs-button.fs-danger:hover:not(:disabled) {
+  background: rgba(229, 57, 53, 0.14);
+  border-color: rgba(229, 57, 53, 0.34);
+  color: #b71c1c;
+}
+
+#flow-studio .fs-token-stats {
+  margin: 12px 0 6px;
+  padding: 12px 15px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 150, 230, 0.16);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.86) 0%, rgba(238, 248, 255, 0.72) 100%);
+  box-shadow: var(--lg-shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+#flow-studio .fs-token-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+#flow-studio .fs-token-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--apple-ink);
+}
+
+#flow-studio .fs-token-turns {
+  font-size: 11px;
+  color: var(--apple-ink-tertiary);
+}
+
+#flow-studio .fs-token-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+
+#flow-studio .fs-token-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+#flow-studio .fs-token-cell span {
+  font-size: 11px;
+  color: var(--apple-ink-tertiary);
+}
+
+#flow-studio .fs-token-cell strong {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--apple-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -27,29 +27,27 @@
     <aside class="fs-sidebar" aria-label="工作流步骤导航">
       <div class="fs-sidehead"><div><strong>开发工作流</strong><p id="sidebar-context">从需求到验证，保持有序。</p></div><button class="fs-button fs-quiet fs-mobile-toggle" type="button" data-action="toggle-steps" aria-expanded="false" aria-controls="fs-groups">查看步骤</button></div>
       <nav class="fs-groups" id="fs-groups" aria-label="流程阶段"><p class="fs-nav-empty">创建需求后，流程将显示在这里。</p></nav>
-      <div class="fs-sidefoot"><p>个人工作区</p><button type="button" class="fs-person fs-person-button" data-action="history"><span class="fs-avatar" data-icon="folder"></span><span>返回需求管理</span></button></div>
     </aside>
     <main class="fs-main" id="workspace-main">
       <section class="fs-taskhead" aria-label="工作流概况">
         <div class="fs-task-top"><div class="fs-eyebrow" id="run-eyebrow">个人工作区</div><div class="fs-run-actions" id="run-actions"></div></div>
-        <h1 id="fs-title">让每个需求有序推进</h1>
-        <div class="fs-task-sub" id="run-meta"><span>创建需求，或从历史记录中继续。</span></div>
+        <h1 id="fs-title">正在载入工作流…</h1>
+        <div class="fs-task-sub" id="run-meta"><span>正在读取当前需求进度。</span></div>
         <div class="fs-progressline" id="progress-line" hidden><span id="fs-progress-caption"></span><span id="fs-progress-label"></span></div>
-        <div class="fs-track" id="fs-progress" role="progressbar" aria-label="工作流处理进度" aria-valuemin="0" aria-valuemax="19" hidden></div>
+        <div class="fs-track" id="fs-progress" role="progressbar" aria-label="工作流处理进度" aria-valuemin="0" aria-valuemax="16" hidden></div>
       </section>
       <div class="fs-tabs" id="content-tabs" role="tablist" aria-label="工作流内容" hidden>
         <span class="fs-liquid-selector fs-liquid" aria-hidden="true"></span>
         <button type="button" class="fs-tab" role="tab" id="fs-tab-flow" aria-controls="fs-panel" aria-selected="true" data-tab="flow">步骤详情</button>
-        <button type="button" class="fs-tab" role="tab" id="fs-tab-logs" aria-controls="fs-panel" aria-selected="false" data-tab="logs">执行日志<span class="fs-tab-count" id="log-count">0</span></button>
+        <button type="button" class="fs-tab" role="tab" id="fs-tab-logs" aria-controls="fs-panel" aria-selected="false" data-tab="logs">执行日志</button>
         <button type="button" class="fs-tab" role="tab" id="fs-tab-artifacts" aria-controls="fs-panel" aria-selected="false" data-tab="artifacts">附件与产出<span class="fs-tab-count" id="artifact-count">0</span></button>
       </div>
       <section class="fs-body" id="fs-panel" role="tabpanel" aria-labelledby="fs-tab-flow">
-        <div class="fs-empty"><div class="fs-empty-mark" aria-hidden="true"><img class="dora-bell-img" src="/doraemon-bell.svg" alt=""></div><h2>开始一个需求</h2><p>提供 TAPD 链接或一段描述，后续交给工作流继续。</p><button type="button" class="fs-button fs-primary" data-action="new">新建需求</button><button type="button" class="fs-button fs-quiet" data-action="history">查看需求管理</button></div>
+        <div class="fs-loading-skeleton" aria-busy="true"><div class="fs-skeleton-line is-short"></div><div class="fs-skeleton-line is-title"></div><div class="fs-skeleton-card"></div></div>
       </section>
-      <section class="fs-recent" id="recent-section" aria-label="最近执行日志" hidden><div class="fs-loghead"><h3><span data-icon="terminal"></span>最近日志</h3><button type="button" class="fs-textbutton" data-action="all-logs">查看全部</button></div><div id="recent-logs"></div></section>
+      <section class="fs-recent" id="recent-section" aria-label="最近执行日志" hidden><div class="fs-loghead"><h3><span data-icon="terminal"></span><span>最近日志</span><span id="recent-stream-status"></span></h3><button type="button" class="fs-textbutton" data-action="all-logs">查看全部</button></div><div id="recent-logs"></div></section>
     </main>
   </div>
-  <footer class="fs-footer"><span>步骤、日志与产出会保留在本机。</span><span id="footer-context">DoraFlow · 个人开发工作流</span></footer>
 
   <dialog class="fs-dialog fs-tools-dialog" id="tools-dialog" aria-labelledby="tools-title" data-glass-specular>
     <div class="fs-dialog-head"><div><h2 id="tools-title">插件与工具连接</h2><p class="fs-detail-intro">仅需配置 Agent CLI 或 API Key 即可使用平台；MCP 与 Skill 支持独立配置。</p></div><button type="button" class="fs-button fs-quiet fs-iconbutton" data-close="tools-dialog" aria-label="关闭工具连接"><span data-icon="x"></span></button></div>

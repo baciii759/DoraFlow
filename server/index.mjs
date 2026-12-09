@@ -8,6 +8,7 @@ import { FileStore } from './store.mjs';
 import { WorkflowEngine } from './engine.mjs';
 import { PluginStore } from './plugins.mjs';
 import { PluggableRunner } from './adapters.mjs';
+import { syncSkillHub } from './skill-hub.mjs';
 import { WORKFLOW_TEMPLATE } from './workflow.mjs';
 import { acquireDataLock } from './lock.mjs';
 
@@ -117,6 +118,14 @@ export async function createApplication(options = {}) {
         inspection = null; inspectedAt = 0;
         return json(response, 200, { config, capabilities: await capabilities(true) });
       }
+      if (url.pathname === '/api/plugins/skill-hub/sync' && method === 'POST') {
+        if (closing) throw httpError(503, '服务正在停止，请稍后重试。');
+        const body = await readJSON(request);
+        const result = await syncSkillHub({ dataDir, repoUrl: body?.repoUrl, branch: body?.branch });
+        const applied = pluginStore.applySkillHubSync(result);
+        inspection = null; inspectedAt = 0;
+        return json(response, 200, { config: applied.config, sync: applied.sync, capabilities: await capabilities(true) });
+      }
       if (url.pathname === '/api/runs' && method === 'GET') return json(response, 200, engine.list({ query: url.searchParams.get('query') || '', includeArchived: url.searchParams.get('archived') === '1' }));
       if (url.pathname === '/api/runs' && method === 'POST') {
         if (closing) throw httpError(503, '服务正在停止，请稍后重试。');
@@ -213,6 +222,7 @@ export async function createApplication(options = {}) {
   engine.on('event', broadcast);
   return {
     server, engine, store, pluginStore, runner,
+    warm() { void capabilities().catch(() => {}); },
     async close() {
       closing = true;
       try {
@@ -239,6 +249,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   application.server.listen(port, '127.0.0.1', () => {
     console.log(`DoraFlow: http://127.0.0.1:${port}/`);
     console.log(`数据目录: ${application.store.dataDir}`);
+    application.warm();
   });
   let stopping = false;
   async function stop() {

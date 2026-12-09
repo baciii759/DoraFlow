@@ -18,7 +18,7 @@ const locationSource = section('function runIdFromLocation(', 'function remember
 const connectSource = section('function connectEvents() {', 'async function control(');
 const lifecycleSource = section("window.addEventListener('popstate'", '// One quiet, interruptible spring');
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
-function run(id, status = 'draft') { return { id, title: id, status, workspacePath: '/workspace/project', currentStepId: 'clarify', steps: [{ id: 'clarify', name: '需求读取与澄清', group: '需求准备', status: 'pending' }] }; }
+function run(id, status = 'draft') { return { id, title: id, status, workspacePath: '/workspace/project', currentStepId: 'clarify', steps: [{ id: 'clarify', name: '需求澄清', group: '需求准备', status: 'pending' }] }; }
 
 function harness(api) {
   const handlers = {}, notices = [], views = [], navigations = [], replacements = [];
@@ -112,13 +112,33 @@ test('new and history actions navigate to independent pages without API writes o
   assert.deepEqual(h.navigations, ['/', '/requirements']);
 });
 
-test('workflow detail recognizes dedicated paths and old query links', () => {
-  const context = vm.createContext({ URL, decodeURIComponent, location: { href: 'http://localhost:4179/requirements/current' } });
+test('workflow detail recognizes dedicated paths, step query params, and old query links', async () => {
+  const context = vm.createContext({ URL, decodeURIComponent, location: { href: 'http://localhost:4179/requirements/current?step=mr' } });
   vm.runInContext(locationSource, context);
   assert.equal(context.runIdFromLocation(), 'current');
+  assert.equal(context.stepIdFromLocation(), 'mr');
   assert.equal(context.runIdFromLocation('http://localhost:4179/requirements/path-id?run=old'), 'path-id');
+  assert.equal(context.stepIdFromLocation('http://localhost:4179/requirements/path-id?run=old'), '');
   assert.equal(context.runIdFromLocation('http://localhost:4179/?run=legacy-id'), 'legacy-id');
   assert.equal(context.runIdFromLocation('http://localhost:4179/requirements'), '');
+
+  const multiStepRun = {
+    id: 'R1', title: 'R1', status: 'running', workspacePath: '/workspace/project', currentStepId: 'push',
+    steps: [
+      { id: 'create', name: '创建需求', group: '需求准备', status: 'succeeded' },
+      { id: 'push', name: '提交与推送', group: '开发与评审', status: 'running' },
+      { id: 'mr', name: '发布分支 MR', group: '发布准备', status: 'pending' },
+    ],
+  };
+  const h = harness(async () => multiStepRun);
+  await h.context.selectRun('R1', { stepId: 'create' });
+  assert.equal(h.state.selectedStepId, 'create');
+  assert.equal(h.state.followCurrent, false);
+  await h.context.selectRun('R1', { stepId: 'push' });
+  assert.equal(h.state.selectedStepId, 'push');
+  assert.equal(h.state.followCurrent, true);
+  await h.context.selectRun('R1', { stepId: 'nonexistent' });
+  assert.equal(h.state.selectedStepId, 'push');
 });
 
 test('missing workflow performs a real management-page navigation', async () => {

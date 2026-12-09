@@ -138,9 +138,15 @@
       <div class="pg-card-head">
         <div>
           <h2 id="skill-section-title">Skill 能力插件 <span class="pg-count" id="skill-count">0</span></h2>
-          <p class="pg-card-desc">独立添加本地 SKILL.md 路径或自定义规则说明，可按需绑定到指定节点或全局生效。</p>
+          <p class="pg-card-desc">支持从 Skill Hub 仓库一键拉取同步，或独立添加本地 SKILL.md 路径与规则说明。</p>
         </div>
       </div>
+
+      <form id="skill-hub-form" class="pg-hub-bar" novalidate>
+        <input id="skill-hub-url" name="repoUrl" type="url" placeholder="Skill Hub Git 仓库地址（如 https://git.woa.com/baciiipan/skill-hub）" autocomplete="off">
+        <button type="submit" class="pg-button pg-primary" id="sync-skill-hub-btn">拉取 Skill 列表</button>
+      </form>
+      <p class="pg-hub-meta" id="skill-hub-meta"></p>
 
       <form id="skill-form" class="pg-inline-form pg-skill-form" novalidate>
         <input id="skill-name" name="name" type="text" placeholder="Skill 名称" required autocomplete="off">
@@ -150,7 +156,12 @@
         <button type="submit" class="pg-button pg-primary">添加 Skill</button>
       </form>
 
-      <div id="skill-platform-list" class="pg-list"></div>
+      <div class="pg-skill-toolbar" id="skill-toolbar" hidden>
+        <input id="skill-search" type="search" placeholder="筛选已同步或手动添加的 Skill…" autocomplete="off">
+        <span class="pg-skill-filter-meta" id="skill-filter-meta"></span>
+      </div>
+
+      <div id="skill-platform-list" class="pg-list pg-skill-scroll"></div>
       <details class="pg-discovered" id="skill-discovered-wrap" hidden>
         <summary>本机目录自动发现的 Skill <span id="skill-discovered-count">0</span></summary>
         <div id="skill-discovered-list" class="pg-list pg-list-compact"></div>

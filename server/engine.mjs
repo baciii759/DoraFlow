@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createSteps, buildPrompt, CODE_EDIT_STEPS } from './workflow.mjs';
+import { createSteps, buildPrompt, CODE_EDIT_STEPS, APPROVAL_REQUIRED_STEPS, VERIFY_WRITEBACK_STEPS, WORKFLOW_TEMPLATE } from './workflow.mjs';
 import { normalizeIntake, inputText as text, inputUrl as webUrl, parseTapdStoryLink, validateDiscoveredRepository } from './intake.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -27,17 +27,41 @@ export class WorkflowEngine extends EventEmitter {
   }
 
   async init() {
+    const validIds = new Set(WORKFLOW_TEMPLATE.map(x => x.id));
     for (const run of this.store.listRuns({ includeArchived: true })) {
-      if (!['running', 'queued'].includes(run.status)) continue;
-      run.status = 'interrupted';
-      for (const step of run.steps) {
-        if (step.status !== 'running') continue;
-        step.status = 'interrupted';
-        const attempt = step.attempts.at(-1);
-        if (attempt && attempt.status === 'running') Object.assign(attempt, { status: 'interrupted', endedAt: now(), error: '应用退出时节点尚未确认完成。' });
+      let migrated = false;
+      if (!TERMINAL.has(run.status) && Array.isArray(run.steps)) {
+        for (const step of run.steps) {
+          if (!validIds.has(step.id) && step.status === 'pending') {
+            step.status = 'skipped';
+            step.summary = '该步骤已从当前工作流模板移除。';
+            migrated = true;
+          }
+        }
+        const rrIdx = run.steps.findIndex(s => s.id === 'remote-review');
+        const mrIdx = run.steps.findIndex(s => s.id === 'mr');
+        if (rrIdx >= 0 && mrIdx > rrIdx && run.steps[rrIdx].status === 'pending' && run.steps[mrIdx].status === 'pending') {
+          const [rr] = run.steps.splice(rrIdx, 1);
+          const newMrIdx = run.steps.findIndex(s => s.id === 'mr');
+          rr.group = '发布准备';
+          run.steps.splice(newMrIdx + 1, 0, rr);
+          if (run.currentStepId === 'remote-review') run.currentStepId = 'mr';
+          migrated = true;
+        }
       }
-      this._save(run);
-      this._event(run.id, { type: 'system', level: 'warn', message: '检测到中断的运行，已保留进度。恢复时会先核对外部状态。' });
+      if (['running', 'queued'].includes(run.status)) {
+        run.status = 'interrupted';
+        for (const step of run.steps) {
+          if (step.status !== 'running') continue;
+          step.status = 'interrupted';
+          const attempt = step.attempts.at(-1);
+          if (attempt && attempt.status === 'running') Object.assign(attempt, { status: 'interrupted', endedAt: now(), error: '应用退出时节点尚未确认完成。' });
+        }
+        this._save(run);
+        this._event(run.id, { type: 'system', level: 'warn', message: '检测到中断的运行，已保留进度。恢复时会先核对外部状态。' });
+      } else if (migrated) {
+        this._save(run);
+      }
     }
   }
 
@@ -81,7 +105,7 @@ export class WorkflowEngine extends EventEmitter {
     if (this.closing) throw apiError('应用正在退出，请稍后重试。', 503);
     const run = this.get(id);
     const { action } = input;
-    if (!['start', 'pause', 'resume', 'retry', 'cancel', 'answer', 'approve', 'archive', 'unarchive'].includes(action)) throw apiError('不支持这个操作。');
+    if (!['start', 'pause', 'resume', 'retry', 'cancel', 'answer', 'approve', 'archive', 'unarchive', 'skip'].includes(action)) throw apiError('不支持这个操作。');
     if (action === 'archive' || action === 'unarchive') {
       if (action === 'archive' && ['running', 'queued'].includes(run.status)) throw apiError('请先暂停正在执行或排队的工作流，再归档。', 409);
       run.archived = action === 'archive';
@@ -90,6 +114,51 @@ export class WorkflowEngine extends EventEmitter {
       return this.get(id);
     }
     if (run.archived) throw apiError('请先恢复已归档的工作流。', 409);
+    if (action === 'skip') {
+      if (TERMINAL.has(run.status)) throw apiError('当前工作流已经结束。', 409);
+      const targetId = typeof input.stepId === 'string' && input.stepId.trim() ? input.stepId.trim() : run.currentStepId;
+      const step = run.steps.find(x => x.id === targetId);
+      if (!step) throw apiError('未找到要跳过的步骤。', 404);
+      if (['succeeded', 'skipped'].includes(step.status)) throw apiError('该步骤已完成或已跳过。', 409);
+      const previousStatus = run.status;
+      const isCurrent = step.id === run.currentStepId;
+      const reason = text(input.reason, 500, '跳过原因');
+      if (isCurrent && ['running', 'queued'].includes(run.status)) {
+        this.queue = this.queue.filter(value => value !== id);
+        this._interruptActive(run, 'skip', 'skipped');
+      }
+      step.status = 'skipped';
+      step.summary = reason ? `已手动跳过：${reason}` : '已由用户手动跳过。';
+      if (run.checkpoint?.stepId === step.id) run.checkpoint = null;
+      if (run.approval?.stepId === step.id) run.approval = null;
+      if (run.pendingInput?.stepId === step.id) run.pendingInput = null;
+      this._event(id, { type: 'step.skipped', stepId: step.id, message: `已手动跳过步骤：${step.name}${reason ? `（${reason}）` : ''}。` });
+      if (isCurrent) {
+        const idx = run.steps.indexOf(step);
+        const next = run.steps.slice(idx + 1).find(x => !['succeeded', 'skipped'].includes(x.status))
+          || run.steps.find(x => !['succeeded', 'skipped'].includes(x.status));
+        if (!next) {
+          run.currentStepId = '';
+          run.status = 'completed';
+          this._save(run);
+          this._event(id, { type: 'system', message: '所有步骤已处理完成。' });
+        } else {
+          run.currentStepId = next.id;
+          const shouldContinue = run.options?.autoContinue !== false
+            && ['running', 'queued', 'awaiting_input', 'failed', 'interrupted'].includes(previousStatus);
+          if (shouldContinue) {
+            this._enqueue(run);
+            this._event(id, { type: 'system', stepId: next.id, message: `已进入下一步：${next.name}。` });
+          } else {
+            if (!['draft', 'paused'].includes(run.status)) run.status = 'paused';
+            this._save(run);
+          }
+        }
+      } else {
+        this._save(run);
+      }
+      return this.get(id);
+    }
     if (action === 'pause') {
       if (!['running', 'queued'].includes(run.status)) throw apiError('当前工作流没有正在执行或排队的任务。', 409);
       this.queue = this.queue.filter(value => value !== id);
@@ -109,19 +178,44 @@ export class WorkflowEngine extends EventEmitter {
     } else if (action === 'answer' || action === 'approve') {
       if (run.status !== 'awaiting_input' || !run.checkpoint) throw apiError('当前没有等待处理的确认或问题。', 409);
       const checkpoint = run.checkpoint;
+      let resolvedText = '';
+      let chosenAction = null;
       if (action === 'approve') {
         if (checkpoint.kind !== 'approval' || !input.digest || input.digest !== checkpoint.digest) throw apiError('预览内容已变化或确认信息无效，请重新查看当前内容。', 409);
-        run.approval = { stepId: checkpoint.stepId, digest: checkpoint.digest, preview: checkpoint.preview, approvedAt: now() };
+        resolvedText = text(input.text, 40000, '补充信息');
+        const mrBranch = checkpoint.stepId === 'mr' ? (resolvedText || checkpoint.targetBranch || '') : '';
+        run.approval = {
+          stepId: checkpoint.stepId,
+          digest: checkpoint.digest,
+          preview: mrBranch ? `用户已确认目标合入分支：${mrBranch}` : checkpoint.preview,
+          ...(mrBranch ? { targetBranch: mrBranch } : {}),
+          approvedAt: now(),
+        };
       } else {
-        text(input.text, 40000, '补充信息', true);
         if (input.digest && input.digest !== checkpoint.digest) throw apiError('待处理内容已变化，请刷新后重试。', 409);
         if (checkpoint.kind === 'approval') run.approval = null;
+        if (checkpoint.kind === 'verify' && typeof input.choice === 'string' && input.choice.trim()) {
+          const actions = Array.isArray(checkpoint.actions) ? checkpoint.actions : (VERIFY_WRITEBACK_STEPS[checkpoint.stepId]?.actions || []);
+          chosenAction = actions.find(item => item.id === input.choice.trim());
+          if (!chosenAction) throw apiError('无效的验证确认选项。', 400);
+          const note = text(input.text, 40000, '补充信息');
+          resolvedText = note ? `${chosenAction.text}\n补充说明：${note}` : chosenAction.text;
+          run.outputs[`${checkpoint.stepId}Confirmed`] = resolvedText;
+        } else {
+          resolvedText = text(input.text, 40000, '补充信息', true);
+          if (checkpoint.kind === 'verify') run.outputs[`${checkpoint.stepId}Confirmed`] = resolvedText;
+        }
       }
-      run.pendingInput = { action, text: text(input.text, 40000, '补充信息'), stepId: checkpoint.stepId, digest: checkpoint.digest, at: now() };
+      run.pendingInput = { action, ...(chosenAction ? { choice: chosenAction.id } : {}), text: resolvedText, stepId: checkpoint.stepId, digest: checkpoint.digest, at: now() };
       run.checkpoint = null;
       run.recovery = true;
       this._enqueue(run);
-      this._event(id, { type: 'system', stepId: run.currentStepId, message: action === 'approve' ? '已确认当前预览，继续执行本节点。' : '已收到补充信息，继续执行本节点。' });
+      const eventMessage = action === 'approve'
+        ? '已确认当前预览，继续执行本节点。'
+        : chosenAction
+          ? `已确认「${chosenAction.label}」，正在调用蓝绿工具更新对应数据。`
+          : '已收到补充信息，继续执行本节点。';
+      this._event(id, { type: 'system', stepId: run.currentStepId, message: eventMessage });
     } else {
       const allowed = action === 'start' ? ['draft'] : action === 'resume' ? ['paused', 'interrupted'] : ['failed', 'interrupted'];
       if (!allowed.includes(run.status)) throw apiError('当前状态不支持这个操作。', 409);
@@ -203,6 +297,15 @@ export class WorkflowEngine extends EventEmitter {
     let step = run.steps.find(x => x.id === run.currentStepId && !['succeeded', 'skipped'].includes(x.status));
     if (!step) step = run.steps.find(x => !['succeeded', 'skipped'].includes(x.status));
     if (!step) { run.status = 'completed'; this._save(run); return; }
+    if (step.id === 'remote-review') {
+      const mrStep = run.steps.find(x => x.id === 'mr');
+      if (mrStep && !['succeeded', 'skipped'].includes(mrStep.status)) {
+        const message = '远端 Review 依赖「发布分支 MR」触发远端 AI Review，请先完成发布分支 MR 后再执行本步骤。';
+        const result = { summary: message, details: message, questions: [], artifacts: [], confirmationRequired: false };
+        this._checkpoint(run, step, result, `dep-mr-${randomUUID()}`, 'input');
+        return;
+      }
+    }
     if (CODE_EDIT_STEPS.has(step.id)) {
       let branch = '';
       try {
@@ -223,6 +326,14 @@ export class WorkflowEngine extends EventEmitter {
       }
       run.outputs.branch = branch;
       this.store.saveRun(run);
+    }
+    const verifyConfig = VERIFY_WRITEBACK_STEPS[step.id];
+    const verifyKey = `${step.id}Confirmed`;
+    const hasVerifyInput = Boolean(run.pendingInput?.stepId === step.id && run.pendingInput?.text) || Boolean(run.outputs?.[verifyKey]);
+    if (verifyConfig && !hasVerifyInput) {
+      const result = { summary: verifyConfig.message, details: '', questions: [], artifacts: [], confirmationRequired: false };
+      this._checkpoint(run, step, result, `verify-${randomUUID()}`, 'verify', { actions: verifyConfig.actions, heading: verifyConfig.heading });
+      return;
     }
     run = this.get(run.id);
     if (run.status !== 'queued' || this.closing) return;
@@ -300,7 +411,7 @@ export class WorkflowEngine extends EventEmitter {
     if (outcome.sessionId) { run.sessionId = String(outcome.sessionId); attempt.sessionId = run.sessionId; }
     if (active.intent) {
       this._save(run);
-      this._event(run.id, { type: 'system', stepId: step.id, message: '执行进程已停止，已保留会话和中断记录。' });
+      this._event(run.id, { type: 'system', stepId: step.id, message: active.intent === 'skip' ? '已停止被跳过步骤的执行进程。' : '执行进程已停止，已保留会话和中断记录。' });
       return;
     }
     attempt.endedAt = now();
@@ -387,10 +498,10 @@ export class WorkflowEngine extends EventEmitter {
       this._event(run.id, { type: 'step.failed', stepId: step.id, level: 'error', message: result.summary });
       return;
     }
-    const unapprovedChangelog = step.id === 'changelog' && run.approval?.stepId !== step.id;
-    if (result.confirmationRequired || ['needs_input', 'blocked'].includes(result.status) || unapprovedChangelog) {
+    const unapprovedStep = APPROVAL_REQUIRED_STEPS.has(step.id) && run.approval?.stepId !== step.id;
+    if (result.confirmationRequired || ['needs_input', 'blocked'].includes(result.status) || unapprovedStep) {
       attempt.status = 'awaiting_input';
-      const kind = result.confirmationRequired || (unapprovedChangelog && result.status === 'completed') ? 'approval' : 'input';
+      const kind = result.confirmationRequired || (unapprovedStep && result.status === 'completed') ? 'approval' : 'input';
       this._checkpoint(run, step, result, attempt.id, kind);
       return;
     }
@@ -411,12 +522,24 @@ export class WorkflowEngine extends EventEmitter {
     }
   }
 
-  _checkpoint(run, step, result, attemptId, kind) {
+  _checkpoint(run, step, result, attemptId, kind, extra = {}) {
     const preview = [result.details || result.summary || '', ...(result.artifacts || []).map(x => `\n### ${x.name}\n${x.content}`)].join('\n').trim();
     const questions = Array.isArray(result.questions) ? result.questions : [];
     const digest = createHash('sha256').update(JSON.stringify({ stepId: step.id, attemptId, preview, questions, kind })).digest('hex');
+    const inferredBranch = step.id === 'mr'
+      ? (String(result.outputs?.targetBranch || '').trim()
+        || `${result.summary || ''}\n${preview}`.match(/(?:推荐(?:目标(?:分支)?)?[：:\s]*`?\*{0,2}|->\s*目标分支\s*`?)([A-Za-z0-9._/-]+)/)?.[1]
+        || `${result.summary || ''}\n${preview}`.match(/\b(release_[A-Za-z0-9._-]+)\b/)?.[1]
+        || '')
+      : '';
+    run.currentStepId = step.id;
     run.status = 'awaiting_input'; step.status = 'awaiting_input';
-    run.checkpoint = { kind, stepId: step.id, digest, message: result.summary || '需要补充信息后继续。', questions, preview };
+    run.checkpoint = {
+      kind, stepId: step.id, digest, message: result.summary || '需要补充信息后继续。', questions, preview,
+      ...(inferredBranch ? { targetBranch: inferredBranch } : {}),
+      ...(extra.heading ? { heading: extra.heading } : {}),
+      ...(Array.isArray(extra.actions) ? { actions: extra.actions } : {}),
+    };
     this._save(run);
     this._event(run.id, { type: kind === 'approval' ? 'approval.required' : 'input.required', stepId: step.id, message: run.checkpoint.message });
   }

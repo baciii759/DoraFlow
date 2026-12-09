@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { redact } from './redact.mjs';
+import { DEFAULT_SKILL_HUB_URL } from './skill-hub.mjs';
 
 const VALID_MODES = new Set(['cli', 'api']);
 const VALID_CLI_PRESETS = new Set(['codex', 'claude', 'custom']);
@@ -89,6 +90,14 @@ export function defaultPluginConfig(defaultBinary = process.env.FLOW_CODEX_BIN |
     },
     mcps: [],
     skills: [],
+    skillHub: {
+      repoUrl: DEFAULT_SKILL_HUB_URL,
+      branch: '',
+      localDir: '',
+      commit: '',
+      syncedAt: '',
+      count: 0,
+    },
     updatedAt: new Date().toISOString(),
   };
 }
@@ -127,6 +136,14 @@ export class PluginStore {
         },
         mcps: Array.isArray(parsed?.mcps) ? parsed.mcps : [],
         skills: Array.isArray(parsed?.skills) ? parsed.skills : [],
+        skillHub: {
+          repoUrl: cleanText(parsed?.skillHub?.repoUrl, 2048) || defaults.skillHub.repoUrl,
+          branch: cleanText(parsed?.skillHub?.branch, 128),
+          localDir: cleanText(parsed?.skillHub?.localDir, 1024),
+          commit: cleanText(parsed?.skillHub?.commit, 64),
+          syncedAt: cleanText(parsed?.skillHub?.syncedAt, 64),
+          count: Number(parsed?.skillHub?.count) || 0,
+        },
         updatedAt: parsed?.updatedAt || defaults.updatedAt,
       };
     } catch (cause) {
@@ -179,9 +196,12 @@ export class PluginStore {
         steps: Array.isArray(item.steps) ? item.steps : [],
         description: item.description || '',
         enabled: item.enabled !== false,
-        source: 'platform',
+        source: item.source === 'skill-hub' ? 'skill-hub' : 'platform',
+        hubGroup: item.hubGroup || '',
+        hubEntry: item.hubEntry || '',
         createdAt: item.createdAt || '',
       })), { secrets }),
+      skillHub: redact({ ...raw.skillHub }, { secrets }),
     };
     return safe;
   }
@@ -305,10 +325,59 @@ export class PluginStore {
     if (existing) {
       Object.assign(existing, { name, path: skillPath, instructions, steps, description, enabled });
     } else {
-      if (current.skills.length >= 128) throw apiError('最多配置 128 个独立 Skill 插件。');
-      current.skills.push({ id: randomUUID(), name, path: skillPath, instructions, steps, description, enabled, createdAt: new Date().toISOString() });
+      if (current.skills.filter(item => item.source !== 'skill-hub').length >= 128) throw apiError('最多配置 128 个手动 Skill 插件。');
+      current.skills.push({ id: randomUUID(), name, path: skillPath, instructions, steps, description, enabled, source: 'platform', createdAt: new Date().toISOString() });
     }
     this.saveRaw(current);
     return this.getPublicConfig();
+  }
+
+  applySkillHubSync(syncResult = {}) {
+    const current = this.loadRaw();
+    const manualSkills = current.skills.filter(item => item.source !== 'skill-hub');
+    const prevHubById = new Map(current.skills.filter(item => item.source === 'skill-hub').map(item => [item.id, item]));
+    const incoming = Array.isArray(syncResult.skills) ? syncResult.skills : [];
+    const now = syncResult.syncedAt || new Date().toISOString();
+    let added = 0;
+    let updated = 0;
+    const mergedHub = incoming.map(item => {
+      const prev = prevHubById.get(item.id);
+      if (prev) updated++; else added++;
+      return {
+        id: item.id,
+        name: cleanText(item.name, 120),
+        path: cleanText(item.path, 1024),
+        instructions: prev?.instructions || '',
+        steps: prev && Array.isArray(prev.steps) && prev.steps.length ? prev.steps : (Array.isArray(item.steps) ? item.steps : []),
+        description: cleanText(item.description, 500),
+        enabled: prev ? prev.enabled !== false : item.enabled !== false,
+        source: 'skill-hub',
+        hubGroup: cleanText(item.hubGroup, 64),
+        hubEntry: cleanText(item.hubEntry, 512),
+        createdAt: prev?.createdAt || now,
+      };
+    });
+    current.skills = [...manualSkills, ...mergedHub];
+    current.skillHub = {
+      repoUrl: cleanText(syncResult.repoUrl, 2048) || current.skillHub.repoUrl,
+      branch: cleanText(syncResult.branch, 128),
+      localDir: cleanText(syncResult.localDir, 1024),
+      commit: cleanText(syncResult.commit, 64),
+      syncedAt: now,
+      count: mergedHub.length,
+    };
+    this.saveRaw(current);
+    return {
+      config: this.getPublicConfig(),
+      sync: {
+        repoUrl: current.skillHub.repoUrl,
+        branch: current.skillHub.branch,
+        commit: current.skillHub.commit,
+        syncedAt: current.skillHub.syncedAt,
+        total: mergedHub.length,
+        added,
+        updated,
+      },
+    };
   }
 }

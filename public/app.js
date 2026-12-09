@@ -19,21 +19,23 @@ const iconPaths = {
   search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.1 0L6 19"/>',
+  skip:'<path d="M5 5l8 7-8 7V5Z"/><path d="M18 5v14"/>',
 };
 function icon(name) { return `<span class="fs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${iconPaths[name] || iconPaths.file}</svg></span>`; }
 function hydrateIcons() { for (const el of root.querySelectorAll('[data-icon]:not([data-icon-ready])')) { el.innerHTML = icon(el.dataset.icon); el.dataset.iconReady = 'true'; } }
 const runLabels = { draft:'待开始', queued:'排队中', running:'正在执行', awaiting_input:'等待处理', paused:'已暂停', failed:'执行失败', interrupted:'执行中断', completed:'已完成', canceled:'已取消' };
 const stepLabels = { pending:'待开始', running:'进行中', succeeded:'已完成', skipped:'已跳过', awaiting_input:'等待处理', paused:'已暂停', failed:'执行失败', interrupted:'执行中断', canceled:'已取消' };
 const groupNames = ['需求准备','开发与评审','发布准备','环境验证','交付收尾'];
-const groupIds = [ ['create','clarify','branch'], ['develop','test-config','selftest','local-review','push','remote-review'], ['mr','ci','changelog'], ['test-verify','test-writeback','prod-config','prod-verify','prod-writeback'], ['tapd','mergeback'] ];
+const groupIds = [ ['create','clarify','branch'], ['develop','test-config','local-review','push'], ['mr','remote-review','ci','changelog'], ['test-writeback','prod-config','prod-writeback'], ['tapd','mergeback'] ];
 const stepDescriptions = {
-  create:'根据需求描述创建并核对 TAPD 需求。', clarify:'读取需求，明确功能边界、依赖和验收标准。', branch:'核对工作目录与代码基线，准备需求开发分支。', develop:'按已确认的验收标准完成开发。', 'test-config':'按需求调整测试环境配置，并核对实际状态。', selftest:'执行与改动相关的检查、测试和构建。', 'local-review':'检查代码与交互，完成修复和复测。', push:'核对本次变更，提交并推送开发分支。', 'remote-review':'读取远端评审意见，修复后重新检查。', mr:'创建或更新到发布分支的合并请求。', ci:'检查最终提交的 CI，必要时修复；检查与审批通过后完成合并。', changelog:'准备完整的蓝绿变更内容，确认后填写。', 'test-verify':'验证测试环境的目标功能与边界场景。', 'test-writeback':'将测试环境验证结论独立记录到蓝绿工具。', 'prod-config':'核对并调整正式环境配置。', 'prod-verify':'验证正式环境的目标功能，并保留观察结果。', 'prod-writeback':'将正式环境验证结论记录到蓝绿工具。', tapd:'更新需求状态，关联实际交付证据。', mergeback:'按仓库策略通过合并请求将 release 合回主干。',
+  create:'根据需求描述创建并核对 TAPD 需求。', clarify:'梳理需求背景、功能边界、依赖与验收标准；存在不明确处时提出问题清单，与用户确认后再继续。', branch:'核对工作目录与代码基线，准备需求开发分支。', develop:'按已确认的验收标准完成开发。', 'test-config':'按需求调整测试环境配置，并核对实际状态。', 'local-review':'使用 agy-review 检查代码与交互，完成修复和复测。', push:'核对本次变更，提交并推送开发分支。', mr:'创建或更新到发布分支的合并请求。', 'remote-review':'读取远端评审意见，修复后重新检查。', ci:'检查最终提交的 CI，必要时修复；检查与审批通过后完成合并。', changelog:'准备完整的蓝绿变更内容，确认后填写。', 'test-writeback':'在测试环境验证后点击按钮确认情况，自动更新蓝绿工具对应数据。', 'prod-config':'核对并调整正式环境配置。', 'prod-writeback':'在正式环境验证后点击按钮确认情况，自动更新蓝绿工具对应数据。', tapd:'更新需求状态，关联实际交付证据。', mergeback:'按仓库策略通过合并请求将 release 合回主干。',
 };
 const eventLabels = { agent:'回复', tool:'工具', command:'命令', stderr:'输出', usage:'用量', system:'流程', 'run.updated':'状态', 'attachment.added':'附件', error:'错误' };
+const LOG_TYPE_FILTERS = ['all', '记录', '流程', '回复', '命令'];
 const state = {
   token:'', capabilities:null, defaults:{}, template:null, runs:[], run:null,
   selectedRunId:'', selectedStepId:'', view:'flow', expanded:new Set(),
-  logScope:'all', visibleLogs:200, caches:new Map(), busy:new Set(),
+  logScope:'step', logType:'all', visibleLogs:200, caches:new Map(), busy:new Set(),
   contentKey:'', checkpointDrafts:new Map(), openEvents:new Set(),
   selectVersion:0, connected:false, ready:false, followCurrent:true, selecting:false,
 };
@@ -43,14 +45,64 @@ function textDate(value, includeTime=false) { const d = new Date(value); if (!va
 function clock(value) { const d=new Date(value); return !value||Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d); }
 function basename(path) { return String(path || '').replace(/[\\/]+$/,'').split(/[\\/]/).pop() || '本机目录'; }
 function safeUrl(value) { try { const url=new URL(String(value)); return ['http:','https:'].includes(url.protocol)?url.href:''; } catch { return ''; } }
+function stepDisplayName(step) { return step?.id==='clarify'?'需求澄清':(step?.name||''); }
+function eventCategoryLabel(event) { return eventLabels[event.type] || (event.level==='error'?'错误':'记录'); }
+function linkifyText(value) {
+  const raw=String(value??'');
+  const direct=safeUrl(raw.trim());
+  if(direct)return `<a href="${escape(direct)}" target="_blank" rel="noopener noreferrer">${escape(direct)} ${icon('link')}</a>`;
+  return escape(raw).replace(/https?:\/\/[^\s<>"'）】》〉，,；;]+/gi,match=>{
+    const href=safeUrl(match.replace(/&amp;/g,'&'));
+    return href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${match} ${icon('link')}</a>`:match;
+  });
+}
+function streamStatusMarkup(run) {
+  if(!run)return '';
+  if(run.status==='running')return '<span class="fs-stream-pill is-live"><span class="fs-stream-dot"></span><span>模型输出中</span><span class="fs-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span></span>';
+  if(run.status==='queued')return '<span class="fs-stream-pill is-queued"><span class="fs-stream-dot"></span><span>排队等待输出</span></span>';
+  if(run.status==='awaiting_input')return '<span class="fs-stream-pill is-waiting"><span class="fs-stream-dot"></span><span>等待用户回复</span></span>';
+  return '';
+}
 function formatBytes(bytes) { const n=Number(bytes)||0; return n>=1024*1024?`${(n/(1024*1024)).toFixed(2)} MB`:n>=1024?`${Math.round(n/1024)} KB`:`${n} B`; }
+function formatTokens(count) {
+  const n=Math.max(0,Math.round(Number(count)||0));
+  if(n>=1_000_000)return `${(n/1_000_000).toFixed(2)}M`;
+  if(n>=10_000)return `${(n/1_000).toFixed(1)}K`;
+  return n.toLocaleString('en-US');
+}
+function summarizeTokens(list) {
+  const totals={input:0,cached:0,output:0,reasoning:0,total:0,turns:0};
+  for(const event of list||[]){
+    if(event?.type!=='usage'||!event.detail||typeof event.detail!=='object')continue;
+    const d=event.detail;
+    const input=Number(d.input_tokens ?? d.prompt_tokens ?? 0)||0;
+    const cached=Number(d.cached_input_tokens ?? d.prompt_tokens_details?.cached_tokens ?? 0)||0;
+    const output=Number(d.output_tokens ?? d.completion_tokens ?? 0)||0;
+    const reasoning=Number(d.reasoning_output_tokens ?? d.completion_tokens_details?.reasoning_tokens ?? 0)||0;
+    const total=Number(d.total_tokens ?? (input+output))||0;
+    totals.input+=input;totals.cached+=cached;totals.output+=output;totals.reasoning+=reasoning;totals.total+=total;totals.turns+=1;
+  }
+  return totals;
+}
+function tokenStatsMarkup(list, scopeLabel) {
+  const stats=summarizeTokens(list);
+  const cacheRate=stats.input>0?Math.round((stats.cached/stats.input)*100):0;
+  const cells=[
+    { label:'总 Token', value:stats.turns?formatTokens(stats.total):'—', exact:stats.total },
+    { label:'输入', value:stats.turns?formatTokens(stats.input):'—', exact:stats.input },
+    { label:'缓存命中', value:stats.turns?(stats.cached?`${formatTokens(stats.cached)} (${cacheRate}%)`:'0'):'—', exact:stats.cached },
+    { label:'输出', value:stats.turns?formatTokens(stats.output):'—', exact:stats.output },
+    ...(stats.reasoning>0?[{ label:'推理', value:formatTokens(stats.reasoning), exact:stats.reasoning }]:[]),
+  ];
+  return `<div class="fs-token-stats" aria-label="Token 统计"><div class="fs-token-head"><span class="fs-token-title">Token 用量（${escape(scopeLabel)}）</span><span class="fs-token-turns">${stats.turns?`共 ${stats.turns} 轮调用`:'等待本轮完成统计'}</span></div><div class="fs-token-grid">${cells.map(c=>`<div class="fs-token-cell" title="${c.exact.toLocaleString('en-US')} tokens"><span>${escape(c.label)}</span><strong>${escape(c.value)}</strong></div>`).join('')}</div></div>`;
+}
 function attachmentUrl(runId, id, download=false) { return `/api/runs/${encodeURIComponent(String(runId))}/attachments/${encodeURIComponent(String(id))}${download?'?download=1':''}`; }
 function inlineText(value) {
   return escape(value).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_,label,url) => { const href=safeUrl(url.replace(/&amp;/g,'&')); return href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`:label; }).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
 }
 function markdown(value) {
-  const lines=String(value || '').split('\n'), blocks=[]; let fence=false,code=[],list=[];
-  const flushList=()=>{if(list.length){blocks.push(`<ul>${list.map(v=>`<li>${inlineText(v)}</li>`).join('')}</ul>`);list=[];}};
+  const lines=String(value || '').split('\n'), blocks=[]; let fence=false,code=[],list=[],listTag='';
+  const flushList=()=>{if(list.length){const tag=listTag||'ul';blocks.push(`<${tag}>${list.map(v=>`<li>${inlineText(v)}</li>`).join('')}</${tag}>`);list=[];listTag='';}};
   for(let i=0;i<lines.length;i++){
     const line=lines[i];
     if(/^\s*```/.test(line)){flushList();if(fence){blocks.push(`<pre class="fs-code">${escape(code.join('\n'))}</pre>`);code=[];}fence=!fence;continue;}
@@ -60,7 +112,14 @@ function markdown(value) {
       const cells=row=>row.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
       blocks.push(`<div class="fs-markdown-table"><table><thead><tr>${cells(rows[0]).map(c=>`<th>${inlineText(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(row=>`<tr>${cells(row).map(c=>`<td>${inlineText(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);continue;
     }
-    const item=line.match(/^\s*(?:[-*]|\d+[.)])\s+(.+)/);if(item){list.push(item[1]);continue;}flushList();
+    const ordered=line.match(/^\s*\d+[.)]\s+(.+)/);
+    const unordered=line.match(/^\s*[-*]\s+(.+)/);
+    if(ordered||unordered){
+      const nextTag=ordered?'ol':'ul';
+      if(listTag&&listTag!==nextTag)flushList();
+      listTag=nextTag;list.push((ordered||unordered)[1]);continue;
+    }
+    flushList();
     if(!line.trim())continue;const heading=line.match(/^#{1,6}\s+(.+)/);blocks.push(heading?`<h3>${inlineText(heading[1])}</h3>`:`<p>${inlineText(line)}</p>`);
   }
   flushList();if(code.length)blocks.push(`<pre class="fs-code">${escape(code.join('\n'))}</pre>`);return blocks.join('');
@@ -87,7 +146,7 @@ async function catchUpLogs(id) {
 }
 function groupsFor(run) {
   const steps=run?.steps||[];
-  return groupNames.map((name,i)=>({name,steps:steps.filter(s=>groupIds[i].includes(s.id))})).filter(g=>g.steps.length);
+  return groupNames.map((name,i)=>({name,steps:groupIds[i].map(id=>steps.find(s=>s.id===id)).filter(Boolean)})).filter(g=>g.steps.length);
 }
 function stepById(id) { return state.run?.steps?.find(s=>s.id===id); }
 function currentStep() { return stepById(state.run?.currentStepId) || state.run?.steps?.find(s=>!['succeeded','skipped'].includes(s.status)) || state.run?.steps?.at(-1); }
@@ -98,8 +157,16 @@ function runIdFromLocation(value=location.href) {
   if(match){try{return decodeURIComponent(match[1]);}catch{return '';}}
   return url.searchParams.get('run')||'';
 }
+function stepIdFromLocation(value=location.href) {
+  try { return new URL(value).searchParams.get('step')||''; } catch { return ''; }
+}
 function rememberSelection() {
-  const url=new URL(location.href);url.pathname=state.selectedRunId?`/requirements/${encodeURIComponent(state.selectedRunId)}`:'/requirements';url.searchParams.delete('run');history.replaceState(null,'',url);
+  const url=new URL(location.href);
+  url.pathname=state.selectedRunId?`/requirements/${encodeURIComponent(state.selectedRunId)}`:'/requirements';
+  url.searchParams.delete('run');
+  if(state.selectedRunId&&state.selectedStepId)url.searchParams.set('step',state.selectedStepId);
+  else url.searchParams.delete('step');
+  history.replaceState(null,'',url);
   try{localStorage.setItem('flow.selectedRun',state.selectedRunId);localStorage.setItem('flow.view',state.view);}catch{}
 }
 function replaceIfChanged(el,markup) { if(el.innerHTML!==markup)el.innerHTML=markup; }
@@ -108,7 +175,7 @@ function renderNav() {
   if(!state.run){$('#fs-groups').innerHTML='<p class="fs-nav-empty">创建需求后，流程将显示在这里。</p>';return;}
   const markup=groupsFor(state.run).map((group,index)=>{
     const settled=group.steps.filter(s=>['succeeded','skipped'].includes(s.status)).length,open=state.expanded.has(group.name);
-    return `<section class="fs-group"><button type="button" class="fs-group-heading" data-group="${escape(group.name)}" aria-expanded="${open}" aria-controls="group-${index}">${icon('chevron')}<span>${group.name}</span><span class="fs-group-count">${settled}/${group.steps.length}</span></button><div id="group-${index}" ${open?'':'hidden'}>${group.steps.map(step=>`<button type="button" class="fs-step" data-step="${escape(step.id)}" ${step.id===state.selectedStepId?'aria-current="step"':''} aria-label="${escape(step.name)}，${stepLabels[step.status]||step.status}">${statusIcon(step)}<span class="fs-step-text">${escape(step.name)}</span>${step.status==='skipped'?'<span class="fs-step-status">跳过</span>':step.optional?'<span class="fs-step-status">按需</span>':''}</button>`).join('')}</div></section>`;
+    return `<section class="fs-group"><button type="button" class="fs-group-heading" data-group="${escape(group.name)}" aria-expanded="${open}" aria-controls="group-${index}">${icon('chevron')}<span>${group.name}</span><span class="fs-group-count">${settled}/${group.steps.length}</span></button><div id="group-${index}" ${open?'':'hidden'}>${group.steps.map(step=>{const label=stepDisplayName(step);return `<button type="button" class="fs-step" data-step="${escape(step.id)}" ${step.id===state.selectedStepId?'aria-current="step"':''} aria-label="${escape(label)}，${stepLabels[step.status]||step.status}">${statusIcon(step)}<span class="fs-step-text">${escape(label)}</span>${step.status==='skipped'?'<span class="fs-step-status">跳过</span>':step.optional?'<span class="fs-step-status">按需</span>':''}</button>`;}).join('')}</div></section>`;
   }).join('');replaceIfChanged($('#fs-groups'),markup);
 }
 function controls() {
@@ -121,7 +188,6 @@ function controls() {
   if(['running','queued'].includes(run.status))html+=action('pause',run.status==='queued'?'暂停排队':'暂停流程',false,'pause')+action('cancel','取消',false,'stop');
   if(['paused','interrupted'].includes(run.status))html+=action('resume','继续流程',true,'play');
   if(run.status==='failed')html+=action('retry','重试当前步骤',true,'retry');
-  if(run.status==='awaiting_input')html+='<button type="button" class="fs-button fs-primary" data-action="back-current">处理当前步骤</button>';
   if(run.status==='canceled')html+='<button type="button" class="fs-button" data-action="duplicate">重新创建</button>';
   if(!['running','queued'].includes(run.status))html+=action('archive','归档',false,'archive');
   return html;
@@ -136,52 +202,101 @@ function renderHeader() {
   $('#sidebar-context').textContent=run.archived?'正在查看归档需求':'查看步骤与执行结果';
   const status=runLabels[run.status]||run.status;
   const attCount=Array.isArray(run.attachments)?run.attachments.length:0;
-  $('#run-meta').innerHTML=`<span class="fs-state" data-state="${escape(run.status)}"><span class="fs-dot"></span>${escape(status)}</span>${run.archived?'<span>已归档</span>':''}${attCount?`<button type="button" class="fs-meta-pill" data-action="show-attachments">${icon('image')}${attCount} 个需求附件</button>`:''}${run.tapdUrl&&safeUrl(run.tapdUrl)?`<a href="${escape(safeUrl(run.tapdUrl))}" target="_blank" rel="noopener noreferrer">查看 TAPD ${icon('link')}</a>`:''}<span>${run.steps?.length||0} 个步骤</span>`;
-  const groups=groupsFor(run),settled=run.steps.filter(s=>['succeeded','skipped'].includes(s.status)).length;
+  const groups=groupsFor(run),visibleSteps=groups.flatMap(g=>g.steps),totalSteps=visibleSteps.length||run.steps?.length||0;
+  const settled=(visibleSteps.length?visibleSteps:run.steps||[]).filter(s=>['succeeded','skipped'].includes(s.status)).length;
+  $('#run-meta').innerHTML=`<span class="fs-state" data-state="${escape(run.status)}"><span class="fs-dot"></span>${escape(status)}</span>${run.archived?'<span>已归档</span>':''}${attCount?`<button type="button" class="fs-meta-pill" data-action="show-attachments">${icon('image')}${attCount} 个需求附件</button>`:''}${run.tapdUrl&&safeUrl(run.tapdUrl)?`<a href="${escape(safeUrl(run.tapdUrl))}" target="_blank" rel="noopener noreferrer">查看 TAPD ${icon('link')}</a>`:''}<span>${totalSteps} 个步骤</span>`;
   $('#fs-progress-caption').textContent=run.status==='completed'?'全部步骤已完成':groups.find(g=>g.steps.some(s=>s.id===run.currentStepId))?.name||'准备开始';
-  $('#fs-progress-label').textContent=`已处理 ${settled} / ${run.steps.length} 步`;
-  $('#fs-progress').setAttribute('aria-valuemax',String(run.steps.length));$('#fs-progress').setAttribute('aria-valuenow',String(settled));$('#fs-progress').setAttribute('aria-valuetext',`${settled} 步已完成或跳过，共 ${run.steps.length} 步`);
+  $('#fs-progress-label').textContent=`已处理 ${settled} / ${totalSteps} 步`;
+  $('#fs-progress').setAttribute('aria-valuemax',String(totalSteps));$('#fs-progress').setAttribute('aria-valuenow',String(settled));$('#fs-progress').setAttribute('aria-valuetext',`${settled} 步已完成或跳过，共 ${totalSteps} 步`);
   $('#fs-progress').style.gridTemplateColumns=groups.map(g=>`${g.steps.length}fr`).join(' ');
   $('#fs-progress').innerHTML=groups.map(g=>'<div class="fs-track-segment"><div class="fs-track-fill"></div></div>').join('');
   for(const [i,fill] of Array.from($('#fs-progress').querySelectorAll('.fs-track-fill')).entries())fill.style.width=`${groups[i].steps.filter(s=>['succeeded','skipped'].includes(s.status)).length/groups[i].steps.length*100}%`;
-  $('#footer-context').textContent=`${run.sessionId?'会话已记录':'独立需求记录'} · ${textDate(run.updatedAt,true)} 更新`;
+  const footerEl=$('#footer-context');if(footerEl)footerEl.textContent=`${run.sessionId?'会话已记录':'独立需求记录'} · ${textDate(run.updatedAt,true)} 更新`;
 }
 function eventRows(events, detailed=false) {
   return events.map(event=>{
     const detail=event.detail===undefined||event.detail===null?'':typeof event.detail==='string'?event.detail:JSON.stringify(event.detail,null,2);
-    const label=eventLabels[event.type]|| (event.level==='error'?'错误':'记录');
+    const label=eventCategoryLabel(event);
     const content=`<div class="fs-logrow ${event.level==='error'?'is-error':''}"><time>${clock(event.time||event.createdAt)}</time><span class="fs-logtag">${escape(label)}</span><p>${escape(event.message || event.rawType || event.type)}</p></div>`;
     return detailed&&detail?`<details class="fs-event-detail" data-event-seq="${event.seq}" ${state.openEvents.has(event.seq)?'open':''}><summary>${content}</summary><pre class="fs-code">${escape(detail)}</pre></details>`:content;
   }).join('');
 }
 function contextMarkup(run) {
   const attachments=Array.isArray(run.attachments)?run.attachments:[];
+  const tapdHref=run.tapdUrl&&safeUrl(run.tapdUrl)?safeUrl(run.tapdUrl):'';
+  const tapdRow=tapdHref?`<dt>TAPD 链接</dt><dd><a href="${escape(tapdHref)}" target="_blank" rel="noopener noreferrer">${escape(tapdHref)} ${icon('link')}</a></dd>`:'';
   const attRow=attachments.length?`<dt>需求附件</dt><dd><div class="fs-ctx-atts">${attachments.map(a=>`<button type="button" class="fs-ctx-att" data-attachment="${escape(a.id)}" title="${escape(a.name)}（${formatBytes(a.size)}）"><img src="${attachmentUrl(run.id,a.id)}" alt="${escape(a.name)}" loading="lazy"><span>${escape(a.name)}</span></button>`).join('')}</div></dd>`:'';
-  return `<details class="fs-context"><summary>工作上下文</summary><dl><dt>代码目录</dt><dd>${run.workspaceMode==='bootstrap'?'正在根据需求关联信息定位。':`<code>${escape(run.workspacePath)}</code>`}</dd>${run.sessionId?`<dt>会话</dt><dd><code>${escape(run.sessionId)}</code></dd>`:''}${run.description?`<dt>需求描述</dt><dd>${escape(run.description)}</dd>`:''}${attRow}${run.testUrl?`<dt>测试环境</dt><dd>${escape(run.testUrl)}</dd>`:''}${run.prodUrl?`<dt>正式环境</dt><dd>${escape(run.prodUrl)}</dd>`:''}</dl></details>`;
+  return `<details class="fs-context"><summary>工作上下文</summary><dl><dt>代码目录</dt><dd>${run.workspaceMode==='bootstrap'?'正在根据需求关联信息定位。':`<code>${escape(run.workspacePath)}</code>`}</dd>${tapdRow}${run.sessionId?`<dt>会话</dt><dd><code>${escape(run.sessionId)}</code></dd>`:''}${run.description?`<dt>需求描述</dt><dd class="fs-markdown">${markdown(run.description)}</dd>`:''}${attRow}${run.testUrl?`<dt>测试环境</dt><dd>${linkifyText(run.testUrl)}</dd>`:''}${run.prodUrl?`<dt>正式环境</dt><dd>${linkifyText(run.prodUrl)}</dd>`:''}</dl></details>`;
+}
+function intakeStepId(run) {
+  const create=run?.steps?.find(s=>s.id==='create');
+  if(create&&create.status!=='skipped')return 'create';
+  const clarify=run?.steps?.find(s=>s.id==='clarify');
+  if(clarify)return 'clarify';
+  return run?.steps?.[0]?.id||'';
+}
+function extractRecommendedBranch(cp) {
+  if (typeof cp?.targetBranch === 'string' && cp.targetBranch.trim()) return cp.targetBranch.trim();
+  const hay = `${cp?.message || ''}\n${typeof cp?.preview === 'string' ? cp.preview : ''}`;
+  const m = hay.match(/(?:推荐(?:目标(?:分支)?)?[：:\s]*`?\*{0,2}|目标分支[：:\s]*`?)([A-Za-z0-9._/-]+)/)
+    || hay.match(/\b(release_[A-Za-z0-9._-]+)\b/);
+  return m?.[1]?.replace(/[`*，。；;]+$/g, '') || '';
 }
 function checkpointKey(run) { const cp=run.checkpoint;return cp?`${run.id}:${cp.stepId}:${cp.digest||''}`:''; }
 function checkpointMarkup(run) {
-  const cp=run.checkpoint,approval=cp.kind==='approval',draft=state.checkpointDrafts.get(checkpointKey(run))||'';
+  const cp=run.checkpoint;
+  if(cp.kind==='verify'){
+    const heading=cp.heading||(cp.stepId==='prod-writeback'?'确认正式环境验证情况':'确认测试环境验证情况');
+    const actions=Array.isArray(cp.actions)&&cp.actions.length?cp.actions:(cp.stepId==='prod-writeback'
+      ?[{id:'pass',label:'正式验证通过',primary:true},{id:'issue',label:'存在问题（无需回滚）'},{id:'rollback',label:'严重故障（需回滚）',danger:true}]
+      :[{id:'pass',label:'测试验证通过',primary:true},{id:'fail',label:'测试验证未通过',danger:true}]);
+    const busy=state.busy.has(run.id);
+    const buttons=actions.map(act=>`<button type="button" class="fs-button ${act.primary?'fs-primary':act.danger?'fs-danger':''}" data-action="verify-confirm" data-choice="${escape(act.id)}" data-run-id="${escape(run.id)}" data-digest="${escape(cp.digest||'')}" ${busy?'disabled':''}>${act.primary?icon('check'):''}${escape(act.label)}</button>`).join('');
+    return `<section class="fs-checkpoint fs-verify-checkpoint" aria-label="${escape(heading)}"><div class="fs-checkpoint-label">${icon('check')}<span>${escape(heading)}</span></div>${cp.message?`<p class="fs-checkpoint-message">${escape(cp.message)}</p>`:''}<div class="fs-verify-actions">${buttons}<button type="button" class="fs-button fs-quiet" data-control="skip" data-run-id="${escape(run.id)}" data-step-id="${escape(cp.stepId)}" ${busy?'disabled':''}>${icon('skip')}跳过此步骤</button></div></section>`;
+  }
+  const approval=cp.kind==='approval',key=checkpointKey(run),draft=state.checkpointDrafts.get(key);
+  if(approval&&cp.stepId==='mr'){
+    const recommended=extractRecommendedBranch(cp);
+    const value=draft!==undefined?draft:recommended;
+    const busy=state.busy.has(run.id);
+    return `<section class="fs-checkpoint fs-mr-checkpoint" aria-label="确认目标分支"><div class="fs-checkpoint-label">${icon('check')}<span>确认合入目标分支</span></div><form id="checkpoint-form" class="fs-mr-form" data-run-id="${escape(run.id)}" data-key="${escape(key)}" data-digest="${escape(cp.digest||'')}" data-kind="approval"><input type="text" class="fs-input fs-mr-branch-input" id="checkpoint-answer" name="answer" value="${escape(value)}" required maxlength="256" autocomplete="off" placeholder="输入目标发布分支（如 release_20261208）" aria-label="合入目标分支"><button type="submit" class="fs-button fs-primary" ${busy?'disabled':''}>${icon('check')}确认</button></form></section>`;
+  }
+  const draftText=draft||'';
   const preview=typeof cp.preview==='string'?cp.preview:cp.preview?JSON.stringify(cp.preview,null,2):'';
-  return `<section class="fs-checkpoint" aria-label="${approval?'待确认内容':'待补充信息'}"><div class="fs-checkpoint-label">${icon(approval?'check':'alert')}<span>${approval?'需要你的确认':'需要补充信息'}</span></div>${cp.message?`<p class="fs-checkpoint-message">${escape(cp.message)}</p>`:''}${preview?`<div class="fs-checkpoint-preview fs-markdown">${markdown(preview)}</div>`:''}${Array.isArray(cp.questions)&&cp.questions.length?`<ul class="fs-questions">${cp.questions.map(question=>`<li>${escape(typeof question==='string'?question:question.prompt||question.question||JSON.stringify(question))}</li>`).join('')}</ul>`:''}<form id="checkpoint-form" data-run-id="${escape(run.id)}" data-key="${escape(checkpointKey(run))}" data-digest="${escape(cp.digest||'')}" data-kind="${approval?'approval':'input'}"><label class="fs-formfield" for="checkpoint-answer">${approval?'修改说明或补充意见':'补充信息'}${approval?' <span class="fs-optional">选填</span>':''}<textarea class="fs-input" rows="3" id="checkpoint-answer" name="answer" ${approval?'':'required'} maxlength="30000" placeholder="${approval?'如需修改，填写说明后选择「提交修改意见」。':'填写本步骤需要的信息，随后继续执行。'}">${escape(draft)}</textarea></label><div class="fs-sheet-actions">${approval?'<button type="button" class="fs-button" data-action="checkpoint-revise">提交修改意见</button>':''}<button type="submit" class="fs-button fs-primary" ${state.busy.has(run.id)?'disabled':''}>${approval?'确认以上内容并继续':'补充并继续'}</button></div></form></section>`;
+  const questions=Array.isArray(cp.questions)?cp.questions.map(question=>typeof question==='string'?question:question.prompt||question.question||JSON.stringify(question)).filter(Boolean):[];
+  const isClarify=cp.stepId==='clarify',isMr=cp.stepId==='mr';
+  const qaBlock=questions.length
+    ? `<ol class="fs-qa-list">${questions.map((q,index)=>{
+      const qDraft=state.checkpointDrafts.get(`${key}:q:${index}`)||'';
+      return `<li class="fs-qa-item"><div class="fs-qa-q"><span class="fs-qa-num">Q${index+1}</span><span>${escape(q)}</span></div><textarea class="fs-input fs-qa-input" rows="2" data-qa-index="${index}" data-qa-question="${escape(q)}" maxlength="8000" placeholder="填写该问题的回答（选填）…">${escape(qDraft)}</textarea></li>`;
+    }).join('')}</ol>`
+    : '';
+  const heading=approval?(isMr?'发布分支 MR · 请确认目标分支':'需要你的确认'):isClarify&&questions.length?'需求澄清 · 请确认以下问题':'需要补充信息';
+  const fieldLabel=approval?(isMr?'修改目标分支或补充说明':'修改说明或补充意见'):questions.length?'补充说明':'补充信息';
+  const optionalTag=approval||questions.length?' <span class="fs-optional">选填</span>':'';
+  const placeholder=approval?(isMr?'如需修改合入的目标分支（如指定其他 release 分支），填写说明后选择「提交修改意见」。':'如需修改，填写说明后选择「提交修改意见」。'):questions.length?'如有额外补充，可在此一并说明；也可直接在上方逐题回复。':'填写本步骤需要的信息，随后继续执行。';
+  return `<section class="fs-checkpoint" aria-label="${escape(heading)}"><div class="fs-checkpoint-label">${icon(approval?'check':'alert')}<span>${escape(heading)}</span></div>${cp.message?`<p class="fs-checkpoint-message">${escape(cp.message)}</p>`:''}${preview?`<div class="fs-checkpoint-preview fs-markdown">${markdown(preview)}</div>`:''}<form id="checkpoint-form" data-run-id="${escape(run.id)}" data-key="${escape(key)}" data-digest="${escape(cp.digest||'')}" data-kind="${approval?'approval':'input'}">${qaBlock}<label class="fs-formfield" for="checkpoint-answer">${fieldLabel}${optionalTag}<textarea class="fs-input" rows="3" id="checkpoint-answer" name="answer" ${approval||questions.length?'':'required'} maxlength="30000" placeholder="${placeholder}">${escape(draftText)}</textarea></label><div class="fs-sheet-actions"><button type="button" class="fs-button fs-quiet" data-control="skip" data-run-id="${escape(run.id)}" data-step-id="${escape(cp.stepId)}" ${state.busy.has(run.id)?'disabled':''}>${icon('skip')}跳过此步骤</button>${approval?'<button type="button" class="fs-button" data-action="checkpoint-revise">提交修改意见</button>':''}<button type="submit" class="fs-button fs-primary" ${state.busy.has(run.id)?'disabled':''}>${approval?'确认以上内容并继续':questions.length?'提交答复并继续':'补充并继续'}</button></div></form></section>`;
 }
 function stepDetailMarkup(run, step) {
   if(!step)return '<div class="fs-empty"><h2>流程尚未准备完成</h2></div>';
   const result=latestResult(step),group=groupsFor(run).find(g=>g.steps.some(s=>s.id===step.id));
-  let html=`<div class="fs-sectionmeta"><span>${escape(group?.name||'工作流')} / 第 ${run.steps.findIndex(s=>s.id===step.id)+1} 步</span><span>${stepLabels[step.status]||escape(step.status)}${step.optional?' · 按需':''}</span></div><h2>${escape(step.name)}</h2><p class="fs-detail-intro">${escape(step.description||stepDescriptions[step.id]||'')}</p>`;
+  const title=stepDisplayName(step);
+  const canSkip=!run.archived&&!['completed','canceled'].includes(run.status)&&!['succeeded','skipped'].includes(step.status);
+  const busy=state.busy.has(run.id)||state.selecting;
+  let html=`<div class="fs-sectionmeta"><span>${escape(group?.name||'工作流')} / 第 ${run.steps.findIndex(s=>s.id===step.id)+1} 步</span><span>${stepLabels[step.status]||escape(step.status)}${step.optional?' · 按需':''}</span></div><div class="fs-step-titlebar"><h2>${escape(title)}</h2>${canSkip?`<button type="button" class="fs-button fs-quiet fs-skip-btn" data-control="skip" data-run-id="${escape(run.id)}" data-step-id="${escape(step.id)}" ${busy?'disabled':''}>${icon('skip')}跳过此步骤</button>`:''}</div><p class="fs-detail-intro">${escape(step.description||stepDescriptions[step.id]||'')}</p>`;
+  const tapdHref=step.id==='create'?safeUrl(result?.outputs?.tapdUrl||run.tapdUrl||''):'';
+  if(tapdHref){
+    html+=`<div class="fs-tapd-card"><div class="fs-tapd-meta"><span class="fs-tapd-badge">TAPD 需求</span><a class="fs-tapd-url" href="${escape(tapdHref)}" target="_blank" rel="noopener noreferrer">${escape(tapdHref)}</a></div><a class="fs-button fs-quiet fs-tapd-open" href="${escape(tapdHref)}" target="_blank" rel="noopener noreferrer">打开 TAPD ${icon('link')}</a></div>`;
+  }
   const cp=run.checkpoint;
   if(cp&&cp.stepId===step.id&&run.status==='awaiting_input')html+=checkpointMarkup(run);
   else if(result){
     html+=`<div class="fs-result-summary"><h3>${escape(result.summary || step.summary || stepLabels[step.status])}</h3>${result.details?`<div class="fs-markdown">${markdown(result.details)}</div>`:''}</div>`;
   }else{
-    const message={pending:'前序步骤完成后开始。',running:'正在处理本步骤，执行记录会持续更新。',skipped:'本次需求范围未启用此步骤，已保留跳过记录。',paused:'本步骤已暂停，进度与日志已保留。',interrupted:'上次执行中断，恢复后会先核对已有结果。',canceled:'本次执行已取消，已有记录仍可查看。',awaiting_input:'等待补充本步骤所需的信息。',failed:'本步骤执行失败，请查看日志与错误信息。'}[step.status]||'本步骤的执行结果会保留在这里。';
-    html+=`<div class="fs-test-block"><div class="fs-test-title">${icon(step.status==='running'?'play':step.status==='failed'?'alert':step.status==='skipped'?'minus':'clock')}<span>${escape(stepLabels[step.status]||step.status)}</span></div><p>${message}</p></div>`;
+    const message=step.status==='skipped'&&step.summary?step.summary:({pending:'前序步骤完成后开始。',running:'正在处理本步骤，执行记录会持续更新。',skipped:'本次需求范围未启用此步骤，已保留跳过记录。',paused:'本步骤已暂停，进度与日志已保留。',interrupted:'上次执行中断，恢复后会先核对已有结果。',canceled:'本次执行已取消，已有记录仍可查看。',awaiting_input:'等待补充本步骤所需的信息。',failed:'本步骤执行失败，请查看日志与错误信息。'}[step.status]||'本步骤的执行结果会保留在这里。');
+    html+=`<div class="fs-test-block"><div class="fs-test-title">${icon(step.status==='running'?'play':step.status==='failed'?'alert':step.status==='skipped'?'minus':'clock')}<span>${escape(stepLabels[step.status]||step.status)}</span></div><p>${escape(message)}</p></div>`;
   }
-  const attempt=step.attempts?.at(-1),error=attempt?.error||step.error;
-  if(error)html+=`<div class="fs-inline-error" role="alert">${escape(typeof error==='string'?error:JSON.stringify(error))}</div>`;
-  if(result?.evidence?.length)html+=`<div class="fs-evidence"><h3>验证依据</h3>${result.evidence.map(item=>{const url=safeUrl(item.value);return `<dl><dt>${escape(item.label)}</dt><dd>${url?`<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(item.value)} ${icon('link')}</a>`:escape(item.value)}</dd></dl>`;}).join('')}</div>`;
-  if(step.attempts?.length)html+=`<details class="fs-context"><summary>执行记录 · ${step.attempts.length} 次</summary>${step.attempts.map((a,i)=>`<div class="fs-attempt"><strong>第 ${a.number||i+1} 次执行</strong><span>${textDate(a.startedAt,true)}${a.endedAt?' — '+textDate(a.endedAt,true):''}</span><span>${stepLabels[a.status]||runLabels[a.status]||escape(a.status||'已记录')}</span></div>`).join('')}</details>`;
-  if(step.id!==run.currentStepId)html+='<div class="fs-actionbar"><span class="fs-actionhint">正在查看此步骤的独立记录。</span><button class="fs-button" type="button" data-action="back-current">返回当前步骤</button></div>';
+  if(result?.evidence?.length)html+=`<div class="fs-evidence"><h3>验证依据</h3>${result.evidence.map(item=>`<dl><dt>${escape(item.label)}</dt><dd>${linkifyText(item.value)}</dd></dl>`).join('')}</div>`;
   html+=contextMarkup(run);return html;
 }
 function renderContent(force=false) {
@@ -190,33 +305,46 @@ function renderContent(force=false) {
   panel.setAttribute('aria-labelledby','fs-tab-'+state.view);
   if(!run){panel.innerHTML=`<div class="fs-empty"><div class="fs-empty-mark" aria-hidden="true"><img class="dora-bell-img" src="/doraemon-bell.svg" alt=""></div><h2>开始一个需求</h2><p>提供 TAPD 链接或一段描述，后续交给工作流继续。</p><button type="button" class="fs-button fs-primary" data-action="new">新建需求</button><button type="button" class="fs-button fs-quiet" data-action="history">查看需求管理</button></div>`;$('#recent-section').hidden=true;return;}
   const events=visibleEvents(run.id),artifacts=run.artifacts||[],attachments=Array.isArray(run.attachments)?run.attachments:[],step=stepById(state.selectedStepId)||currentStep();
-  $('#log-count').textContent=String(events.length);$('#artifact-count').textContent=String(attachments.length+artifacts.length);
+  const activeStepId=step?.id||state.selectedStepId;
+  const intakeId=intakeStepId(run);
+  const stepAttachments=activeStepId?attachments.filter(a=>(a.stepId||intakeId)===activeStepId):[];
+  const stepArtifacts=activeStepId?artifacts.filter(a=>a.stepId===activeStepId):[];
+  const logCountEl=$('#log-count');if(logCountEl)logCountEl.textContent=String(events.length);
+  $('#artifact-count').textContent=String(stepAttachments.length+stepArtifacts.length);
   const active=document.activeElement,typing=active&&panel.contains(active)&&active.matches('textarea,input');
   if(typing&&!force){inputDeferred=true;return;}inputDeferred=false;
   let html='';
   if(state.view==='flow')html=stepDetailMarkup(run,step);
   if(state.view==='logs'){
-    const list=state.logScope==='step'?events.filter(e=>e.stepId===state.selectedStepId||e.step===state.selectedStepId):events;
+    const scoped=state.logScope==='step'?events.filter(e=>e.stepId===state.selectedStepId||e.step===state.selectedStepId):events;
+    const list=state.logType==='all'?scoped:scoped.filter(e=>eventCategoryLabel(e)===state.logType);
     const slice=list.slice(-state.visibleLogs),cache=cacheFor(run.id);
-    html=`<div class="fs-log-tools"><h2>执行日志</h2><div class="fs-segment" role="group" aria-label="日志范围"><button type="button" data-log-scope="all" aria-pressed="${state.logScope==='all'}">全部步骤</button><button type="button" data-log-scope="step" aria-pressed="${state.logScope==='step'}">当前步骤</button></div></div><p class="fs-detail-intro">${state.logScope==='step'?'当前选择：'+escape(step?.name||''):'本次需求的执行记录。'}${cache.loading?' 正在补齐历史日志…':''}</p>${cache.hasMore?'<button type="button" class="fs-button fs-load-more" data-action="load-logs">继续加载历史日志</button>':''}${list.length>slice.length?`<button type="button" class="fs-textbutton fs-load-more" data-action="older-logs">显示较早记录（还有 ${list.length-slice.length} 条）</button>`:''}<div class="fs-loglist">${slice.length?eventRows(slice,true):'<p class="fs-log-empty">暂无执行日志，开始流程后将在这里记录。</p>'}</div>`;
+    const typePills=LOG_TYPE_FILTERS.map(type=>`<button type="button" class="fs-filter-chip" data-log-type="${escape(type)}" aria-pressed="${state.logType===type}">${type==='all'?'全部':type}</button>`).join('');
+    const tokenBar=tokenStatsMarkup(scoped,state.logScope==='step'?(stepDisplayName(step)||'当前步骤'):'全部步骤');
+    html=`<div class="fs-log-tools"><div class="fs-log-heading"><h2>执行日志</h2>${streamStatusMarkup(run)}</div><div class="fs-segment" role="group" aria-label="日志范围"><button type="button" data-log-scope="step" aria-pressed="${state.logScope==='step'}">当前步骤</button><button type="button" data-log-scope="all" aria-pressed="${state.logScope==='all'}">全部步骤</button></div></div>${tokenBar}<div class="fs-log-subbar"><p class="fs-detail-intro">${state.logScope==='step'?'当前步骤：'+escape(stepDisplayName(step)):'本次需求的全部执行记录。'}${cache.loading?' 正在补齐历史日志…':''}</p><div class="fs-log-filters" role="group" aria-label="日志类型筛选">${typePills}</div></div>${cache.hasMore?'<button type="button" class="fs-button fs-load-more" data-action="load-logs">继续加载历史日志</button>':''}${list.length>slice.length?`<button type="button" class="fs-textbutton fs-load-more" data-action="older-logs">显示较早记录（还有 ${list.length-slice.length} 条）</button>`:''}<div class="fs-loglist">${slice.length?eventRows(slice,true):`<p class="fs-log-empty">${state.logType==='all'?'当前范围暂无执行日志。':`暂无「${escape(state.logType)}」类型的执行日志。`}</p>`}</div>`;
   }
   if(state.view==='artifacts'){
-    const attSection=attachments.length?`<div class="fs-att-section"><div class="fs-sectionmeta"><span>需求附件（已持久化 · 可追溯）</span><span>${attachments.length} 张图片</span></div><div class="fs-att-grid">${attachments.map(a=>`<button type="button" class="fs-att-card" data-attachment="${escape(a.id)}"><div class="fs-att-preview"><img src="${attachmentUrl(run.id,a.id)}" alt="${escape(a.name)}" loading="lazy"></div><div class="fs-att-info"><strong>${escape(a.name)}</strong><small>${formatBytes(a.size)} · ${textDate(a.uploadedAt,true)}</small><small class="fs-att-hash">SHA-256 ${escape(String(a.sha256||'').slice(0,12))}</small></div></button>`).join('')}</div></div>`:'';
-    const artSection=`<div class="fs-sectionmeta"><span>执行产出</span><span>${artifacts.length} 份文件</span></div>${artifacts.length?artifacts.map(a=>`<button type="button" class="fs-artifact" data-artifact="${escape(a.id)}">${icon('file')}<span><strong>${escape(a.name)}</strong><small>${escape(stepById(a.stepId)?.name||'执行产出')} · ${textDate(a.createdAt,true)}</small></span>${icon('chevron')}</button>`).join(''):(!attachments.length?'<div class="fs-test-block"><p>还没有需求附件或产出文件。上传图片或完成相关步骤后会显示在这里。</p></div>':'<p class="fs-log-empty">暂无步骤产出文件。</p>')}`;
-    html=`<h2>附件与产出</h2><p class="fs-detail-intro">需求上传的图片附件与步骤执行产出集中保留，支持预览、校验指纹追溯与原图下载。</p>${attSection}${artSection}`;
+    const attSection=stepAttachments.length?`<div class="fs-att-section"><div class="fs-sectionmeta"><span>需求附件（已持久化 · 可追溯）</span><span>${stepAttachments.length} 张图片</span></div><div class="fs-att-grid">${stepAttachments.map(a=>`<button type="button" class="fs-att-card" data-attachment="${escape(a.id)}"><div class="fs-att-preview"><img src="${attachmentUrl(run.id,a.id)}" alt="${escape(a.name)}" loading="lazy"></div><div class="fs-att-info"><strong>${escape(a.name)}</strong><small>${formatBytes(a.size)} · ${textDate(a.uploadedAt,true)}</small><small class="fs-att-hash">SHA-256 ${escape(String(a.sha256||'').slice(0,12))}</small></div></button>`).join('')}</div></div>`:'';
+    const artSection=stepArtifacts.length?`<div class="fs-sectionmeta"><span>执行产出</span><span>${stepArtifacts.length} 份文件</span></div>${stepArtifacts.map(a=>`<button type="button" class="fs-artifact" data-artifact="${escape(a.id)}">${icon('file')}<span><strong>${escape(a.name)}</strong><small>${escape(stepDisplayName(stepById(a.stepId))||'执行产出')} · ${textDate(a.createdAt,true)}</small></span>${icon('chevron')}</button>`).join('')}`:(!stepAttachments.length?'<div class="fs-test-block"><p>当前步骤暂无附件或产出文件。</p></div>':'<p class="fs-log-empty">当前步骤暂无产出文件。</p>');
+    html=`<h2>附件与产出</h2><p class="fs-detail-intro">当前步骤：${escape(stepDisplayName(step)||'未选择')}。仅展示本步骤的附件与产出文件。</p>${attSection}${artSection}`;
   }
   replaceIfChanged(panel,html);
-  $('#recent-section').hidden=state.view!=='flow';$('#recent-logs').innerHTML=events.length?eventRows(events.slice(-3)):'<p class="fs-log-empty">开始流程后，最近记录会显示在这里。</p>';
+  $('#recent-section').hidden=state.view!=='flow';
+  const stepEvents=activeStepId?events.filter(e=>e.stepId===activeStepId||e.step===activeStepId):[];
+  const streamEl=$('#recent-stream-status');if(streamEl)streamEl.innerHTML=activeStepId&&activeStepId===run.currentStepId?streamStatusMarkup(run):'';
+  $('#recent-logs').innerHTML=stepEvents.length?eventRows(stepEvents.slice(-3)):'<p class="fs-log-empty">本步骤暂无执行记录。</p>';
   scheduleLens();
 }
 function render() { renderNav();renderHeader();renderContent();hydrateIcons();scheduleLens(); }
-async function selectRun(id,{preserveStep=false}={}) {
+async function selectRun(id,{preserveStep=false,stepId=''}={}) {
   const version=++state.selectVersion;state.selectedRunId=id;state.contentKey='';state.openEvents.clear();state.visibleLogs=200;state.selecting=true;renderHeader();
   try{
     const run=await api(`/api/runs/${encodeURIComponent(id)}`);if(version!==state.selectVersion)return;
-    state.run=run;state.selecting=false;state.followCurrent=!preserveStep;
-    const remembered=state.selectedStepId;
-    if(!preserveStep||!run.steps?.some(s=>s.id===remembered))state.selectedStepId=currentStep()?.id||run.steps?.[0]?.id||'';
+    state.run=run;state.selecting=false;
+    const requested=stepId||(preserveStep?state.selectedStepId:'');
+    const validRequested=requested&&run.steps?.some(s=>s.id===requested)?requested:'';
+    state.selectedStepId=validRequested||currentStep()?.id||run.steps?.[0]?.id||'';
+    state.followCurrent=validRequested?validRequested===run.currentStepId:!preserveStep;
     state.expanded=new Set(groupsFor(run).filter(g=>g.steps.some(s=>s.id===state.selectedStepId)).map(g=>g.name));
     if(!state.expanded.size&&groupsFor(run)[0])state.expanded.add(groupsFor(run)[0].name);
     rememberSelection();render();catchUpLogs(id);
@@ -224,7 +352,7 @@ async function selectRun(id,{preserveStep=false}={}) {
 }
 async function refreshSelected() {
   const id=state.selectedRunId;if(!id)return;
-  try{const run=await api(`/api/runs/${encodeURIComponent(id)}`);if(id!==state.selectedRunId)return;state.run=run;if(state.followCurrent||!stepById(state.selectedStepId)){state.selectedStepId=currentStep()?.id||'';const group=groupsFor(run).find(g=>g.steps.some(s=>s.id===state.selectedStepId));if(group)state.expanded.add(group.name);}render();}
+  try{const run=await api(`/api/runs/${encodeURIComponent(id)}`);if(id!==state.selectedRunId)return;state.run=run;const prevStep=state.selectedStepId;if(state.followCurrent||!stepById(state.selectedStepId)){state.selectedStepId=currentStep()?.id||'';const group=groupsFor(run).find(g=>g.steps.some(s=>s.id===state.selectedStepId));if(group)state.expanded.add(group.name);if(state.selectedStepId!==prevStep)rememberSelection();}render();}
   catch(error){toast(error.message,true);}
 }
 async function refreshRunList() { try{const list=await api('/api/runs');state.runs=Array.isArray(list)?list:[];$('#history-count').textContent=String(state.runs.filter(r=>!r.archived).length);}catch(error){toast(error.message,true);} }
@@ -238,11 +366,11 @@ function connectEvents() {
   source.addEventListener('workflow',event=>{
     try{const data=JSON.parse(event.data);if(data.runId&&Number.isFinite(Number(data.seq)))appendEvents(data.runId,[data]);if(data.runId===state.selectedRunId){if(data.type!=='run.updated')renderContent();}scheduleRefresh();}catch{toast('收到无法读取的执行事件，正在重新同步。',true);scheduleRefresh();}
   });
-  source.addEventListener('ready',async()=>{setConnection(true);try{await loadCapabilities();}catch(error){toast(error.message,true);}refreshRunList();refreshSelected();if(state.selectedRunId)catchUpLogs(state.selectedRunId);});
+  source.addEventListener('ready',()=>{setConnection(true);refreshRunList();refreshSelected();if(state.selectedRunId)catchUpLogs(state.selectedRunId);void loadCapabilities().catch(error=>toast(error.message,true));});
 }
 async function control(action,extra={},runId=state.run?.id) {
   const id=runId;if(!id||state.busy.has(id))return;state.busy.add(id);renderHeader();
-  try{const run=await api(`/api/runs/${encodeURIComponent(id)}/control`,{method:'POST',body:{action,...extra}});if(state.selectedRunId===id){state.run=run;if(['start','resume','retry','answer','approve'].includes(action)){state.followCurrent=true;state.selectedStepId=currentStep()?.id||state.selectedStepId;const group=groupsFor(run).find(g=>g.steps.some(s=>s.id===state.selectedStepId));if(group)state.expanded.add(group.name);}}if(action==='archive')toast('需求已归档，可在历史记录中恢复。');if(action==='unarchive')toast('已恢复到需求列表。');await refreshRunList();}
+  try{const run=await api(`/api/runs/${encodeURIComponent(id)}/control`,{method:'POST',body:{action,...extra}});if(state.selectedRunId===id){state.run=run;if(['start','resume','retry','answer','approve','skip'].includes(action)){state.followCurrent=true;state.selectedStepId=currentStep()?.id||state.selectedStepId;const group=groupsFor(run).find(g=>g.steps.some(s=>s.id===state.selectedStepId));if(group)state.expanded.add(group.name);rememberSelection();}}if(action==='archive')toast('需求已归档，可在历史记录中恢复。');if(action==='unarchive')toast('已恢复到需求列表。');if(action==='skip')toast('已跳过该步骤。');await refreshRunList();}
   catch(error){toast(error.message,true);}
   finally{state.busy.delete(id);render();}
 }
@@ -274,39 +402,48 @@ root.addEventListener('click',async event=>{
   const button=event.target.closest('button');if(!button||button.disabled)return;
   if(button.dataset.close){$('#'+button.dataset.close).close();return;}
   if(button.dataset.group){const name=button.dataset.group;state.expanded.has(name)?state.expanded.delete(name):state.expanded.add(name);renderNav();return;}
-  if(button.dataset.step){state.selectedStepId=button.dataset.step;state.followCurrent=state.selectedStepId===state.run?.currentStepId;state.visibleLogs=200;renderNav();renderContent(true);return;}
+  if(button.dataset.step){state.selectedStepId=button.dataset.step;state.followCurrent=state.selectedStepId===state.run?.currentStepId;state.visibleLogs=200;rememberSelection();renderNav();renderContent(true);return;}
   if(button.dataset.tab){state.view=button.dataset.tab;state.visibleLogs=200;rememberSelection();renderContent(true);return;}
   if(button.dataset.logScope){state.logScope=button.dataset.logScope;state.visibleLogs=200;renderContent(true);return;}
-  if(button.dataset.control){await control(button.dataset.control,{},button.dataset.runId);return;}
+  if(button.dataset.logType){state.logType=button.dataset.logType;state.visibleLogs=200;renderContent(true);return;}
+  if(button.dataset.control){await control(button.dataset.control,button.dataset.stepId?{stepId:button.dataset.stepId}:{},button.dataset.runId);return;}
   if(button.dataset.artifact){await openArtifact(button.dataset.artifact);return;}
   if(button.dataset.attachment){openAttachment(button.dataset.attachment);return;}
   switch(button.dataset.action){
-    case 'show-attachments':state.view='artifacts';rememberSelection();renderContent(true);break;
+    case 'show-attachments':{const targetStep=intakeStepId(state.run);if(targetStep){state.selectedStepId=targetStep;state.followCurrent=targetStep===state.run?.currentStepId;const group=groupsFor(state.run).find(g=>g.steps.some(s=>s.id===targetStep));if(group)state.expanded.add(group.name);}state.view='artifacts';rememberSelection();render();break;}
     case 'new':location.assign('/');break;
     case 'duplicate':try{sessionStorage.setItem('flow.intakeDraft',state.run?.input||state.run?.tapdUrl||state.run?.description||'');}catch{}location.assign('/');break;
     case 'history':location.assign('/requirements');break;
     case 'capabilities':renderTools();openDialog('tools-dialog');break;
     case 'refresh-capabilities':button.disabled=true;try{await loadCapabilities(true);toast('工具状态已更新。');}catch(error){toast(error.message,true);}finally{button.disabled=false;}break;
-    case 'all-logs':state.view='logs';state.logScope='all';rememberSelection();renderContent(true);break;
+    case 'all-logs':state.view='logs';state.logScope='step';state.logType='all';rememberSelection();renderContent(true);break;
     case 'back-current':state.view='flow';state.followCurrent=true;state.selectedStepId=currentStep()?.id||state.selectedStepId;{const group=groupsFor(state.run).find(g=>g.steps.some(s=>s.id===state.selectedStepId));if(group)state.expanded.add(group.name);}rememberSelection();render();break;
     case 'toggle-steps':{const open=$('.fs-sidebar').classList.toggle('is-open');button.setAttribute('aria-expanded',String(open));button.textContent=open?'收起步骤':'查看步骤';break;}
     case 'older-logs':state.visibleLogs+=200;renderContent(true);break;
     case 'load-logs':catchUpLogs(state.selectedRunId);break;
     case 'checkpoint-revise':{const form=button.closest('#checkpoint-form'),runId=form?.dataset.runId,text=form?.elements.answer.value.trim();if(!runId)return;if(!text){toast('请填写需要修改的内容。');form.elements.answer.focus();return;}await control('answer',{text,digest:form.dataset.digest},runId);break;}
+    case 'verify-confirm':{const runId=button.dataset.runId,choice=button.dataset.choice,digest=button.dataset.digest;if(!runId||!choice)return;await control('answer',{choice,digest},runId);break;}
   }
 });
 root.addEventListener('submit',async event=>{
-  if(event.target.id!=='checkpoint-form')return;event.preventDefault();const form=event.target,runId=form.dataset.runId,text=form.elements.answer.value.trim();if(!runId||(form.dataset.kind!=='approval'&&!text))return;
+  if(event.target.id!=='checkpoint-form')return;event.preventDefault();const form=event.target,runId=form.dataset.runId;
+  const qaParts=typeof form.querySelectorAll==='function'?Array.from(form.querySelectorAll('[data-qa-index]')).map(el=>{const val=el.value.trim();return val?`Q${Number(el.dataset.qaIndex)+1}: ${el.dataset.qaQuestion||''}\nA${Number(el.dataset.qaIndex)+1}: ${val}`:'';}).filter(Boolean):[];
+  const extra=form.elements.answer.value.trim();
+  const text=qaParts.length?(extra?[...qaParts,`补充说明：${extra}`].join('\n\n'):qaParts.join('\n\n')):extra;
+  if(!runId||(form.dataset.kind!=='approval'&&!text)){if(form.dataset.kind!=='approval'&&!text)toast('请至少回答一个问题或填写补充信息。');return;}
   await control(form.dataset.kind==='approval'?'approve':'answer',{text,digest:form.dataset.digest},runId);
 });
-root.addEventListener('input',event=>{if(event.target.id==='checkpoint-answer'){const form=event.target.closest('form');state.checkpointDrafts.set(form.dataset.key,event.target.value);}});
+root.addEventListener('input',event=>{
+  if(event.target.id==='checkpoint-answer'){const form=event.target.closest('form');state.checkpointDrafts.set(form.dataset.key,event.target.value);}
+  else if(event.target.matches?.('[data-qa-index]')){const form=event.target.closest('form');if(form)state.checkpointDrafts.set(`${form.dataset.key}:q:${event.target.dataset.qaIndex}`,event.target.value);}
+});
 root.addEventListener('focusout',event=>{if(inputDeferred&&event.target.closest('#fs-panel'))setTimeout(()=>{if(!$('#fs-panel').contains(document.activeElement))renderContent();},0);});
 root.addEventListener('toggle',event=>{const el=event.target;if(el.matches('details[data-event-seq]')){const seq=Number(el.dataset.eventSeq);el.open?state.openEvents.add(seq):state.openEvents.delete(seq);}},true);
 root.addEventListener('keydown',event=>{
   if(event.target.matches('[data-tab]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tabs=Array.from(root.querySelectorAll('[data-tab]'));let index=tabs.indexOf(event.target);index=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[index].click();tabs[index].focus();}
 });
 for(const dialog of root.querySelectorAll('dialog'))dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});
-window.addEventListener('popstate',()=>{const id=runIdFromLocation();if(id&&id!==state.selectedRunId)selectRun(id);});
+window.addEventListener('popstate',()=>{const id=runIdFromLocation(),stepId=stepIdFromLocation();if(id&&id!==state.selectedRunId){selectRun(id,{stepId});}else if(stepId&&stepId!==state.selectedStepId&&stepById(stepId)){state.selectedStepId=stepId;state.followCurrent=stepId===state.run?.currentStepId;const group=groupsFor(state.run).find(g=>g.steps.some(s=>s.id===stepId));if(group)state.expanded.add(group.name);render();}});
 window.addEventListener('pagehide',()=>source?.close());
 window.addEventListener('pageshow',event=>{if(event.persisted&&state.ready)connectEvents();});
 
@@ -323,8 +460,14 @@ reduced.addEventListener('change',scheduleLens);
 
 hydrateIcons();
 try{
-  const data=await api('/api/bootstrap');state.token=data.token;state.capabilities=data.capabilities;state.defaults=data.defaults||{};state.template=data.template;state.runs=Array.isArray(data.runs)?data.runs:[];state.ready=true;
+  // Fast path: load session + runs + target workflow immediately (<10ms) without blocking on CLI/skill inspection.
+  const [session,runs]=await Promise.all([api('/api/session'),api('/api/runs')]);
+  state.token=session.token||'';state.runs=Array.isArray(runs)?runs:[];state.ready=true;
   let savedId='';try{savedId=localStorage.getItem('flow.selectedRun')||'';const view=localStorage.getItem('flow.view');if(['flow','logs','artifacts'].includes(view))state.view=view;}catch{}
-  const selected=runIdFromLocation()||savedId||state.runs[0]?.id;
-  if(selected)await selectRun(selected);else render();connectEvents();
+  const urlRunId=runIdFromLocation();
+  const selected=urlRunId||savedId||state.runs[0]?.id;
+  const initialStep=urlRunId?stepIdFromLocation():'';
+  if(selected)await selectRun(selected,{stepId:initialStep});else render();
+  connectEvents();
+  void loadCapabilities().catch(()=>{});
 }catch(error){setConnection(false);toast(error.message,true);$('#fs-panel').innerHTML=`<div class="fs-empty"><div class="fs-empty-mark">${icon('alert')}</div><h2>暂时无法连接</h2><p>${escape(error.message)}</p><button class="fs-button fs-primary" type="button" data-action="reload">重新连接</button></div>`;root.addEventListener('click',event=>{if(event.target.closest('[data-action="reload"]'))location.reload();});}

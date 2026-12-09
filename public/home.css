@@ -15,9 +15,12 @@
   height: 0;
 }
 
+html,
 body {
   margin: 0;
   min-width: 280px;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 [hidden] {
@@ -30,8 +33,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: 100svh;
-  padding: 28px 24px 48px;
+  height: 100dvh;
+  padding: 24px 24px 36px;
   overflow: hidden;
 }
 

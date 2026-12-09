@@ -15,11 +15,18 @@
   height: 0;
 }
 
+html,
 body {
   margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body {
   min-width: 320px;
-  min-height: 100svh;
-  padding-top: 16px;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
 }
 
 button,
@@ -57,8 +64,8 @@ p {
 
 /* Floating Liquid Glass Header */
 .pg-header {
-  position: sticky;
-  top: 14px;
+  flex: 0 0 auto;
+  position: relative;
   z-index: 10;
   isolation: isolate;
   overflow: hidden;
@@ -207,11 +214,16 @@ p {
 }
 
 .pg-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: min(1152px, 100%);
   margin: 0 auto;
-  padding: 42px 24px 48px;
+  padding: 24px 24px 32px;
   display: grid;
-  gap: 22px;
+  align-content: start;
+  gap: 18px;
 }
 
 .pg-pagehead {
@@ -520,6 +532,71 @@ h1 {
   color: var(--apple-ink-tertiary);
 }
 
+.pg-pill.is-hub {
+  background: rgba(245, 184, 0, 0.16);
+  color: #8a5c00;
+}
+
+.pg-hub-bar {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.pg-hub-bar input {
+  padding: 10px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(0, 122, 198, 0.16);
+  background: rgba(255, 255, 255, 0.84);
+  font-size: 13px;
+  color: var(--apple-ink);
+  outline: none;
+}
+
+.pg-hub-meta {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 16px;
+  font-size: 12px;
+  color: var(--apple-ink-secondary);
+}
+
+.pg-skill-toolbar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.pg-skill-toolbar input {
+  flex: 1 1 auto;
+  max-width: 340px;
+  padding: 8px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 122, 198, 0.14);
+  background: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  color: var(--apple-ink);
+  outline: none;
+}
+
+.pg-skill-filter-meta {
+  font-size: 12px;
+  color: var(--apple-ink-tertiary);
+}
+
+.pg-skill-scroll {
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 .pg-item-sub {
   margin-top: 4px;
   font-size: 12px;
@@ -580,7 +657,8 @@ h1 {
 }
 
 .pg-footer {
-  padding: 6px 24px 36px;
+  flex: 0 0 auto;
+  padding: 8px 24px 12px;
   text-align: center;
   font-size: 11px;
   color: var(--apple-ink-quaternary);

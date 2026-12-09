@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { PluginStore } from '../server/plugins.mjs';
 import { ApiKeyAdapter, PluggableRunner } from '../server/adapters.mjs';
+import { syncSkillHub } from '../server/skill-hub.mjs';
 import { buildPrompt, WORKFLOW_TEMPLATE } from '../server/workflow.mjs';
 import { createApplication } from '../server/index.mjs';
 
@@ -164,4 +166,45 @@ test('PluggableRunner and HTTP /api/plugins manage decoupled Agent, MCP, and Ski
   assert.match(prompt, /github-mcp/);
   assert.match(prompt, /my-review-skill/);
   assert.match(prompt, /关注边界条件与并发安全/);
+});
+
+test('Skill Hub sync clones a git skill repo, deduplicates by priority, binds default steps, and preserves manual skills', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'doraflow-hub-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sourceRepo = path.join(dir, 'remote-skill-hub');
+  const dataDir = path.join(dir, 'data');
+  fs.mkdirSync(path.join(sourceRepo, 'skills', 'codex', 'agy-review'), { recursive: true });
+  fs.mkdirSync(path.join(sourceRepo, 'skills', 'cursor', 'agy-review'), { recursive: true });
+  fs.mkdirSync(path.join(sourceRepo, 'skills', 'agents', 'wecom-unified'), { recursive: true });
+  fs.writeFileSync(path.join(sourceRepo, 'manifest.json'), JSON.stringify({
+    skills: ['codex/agy-review', 'cursor/agy-review', 'agents/wecom-unified'],
+  }));
+  fs.writeFileSync(path.join(sourceRepo, 'skills', 'codex', 'agy-review', 'SKILL.md'), '---\nname: agy-review\ndescription: Codex agy review skill\n---\n# Review\n');
+  fs.writeFileSync(path.join(sourceRepo, 'skills', 'cursor', 'agy-review', 'SKILL.md'), '---\nname: agy-review\ndescription: Cursor duplicate\n---\n');
+  fs.writeFileSync(path.join(sourceRepo, 'skills', 'agents', 'wecom-unified', 'SKILL.md'), '---\nname: wecom-unified\ndescription: WeCom office CLI\n---\n');
+  execFileSync('git', ['init', '-b', 'sync/local-skills', sourceRepo], { stdio: 'ignore' });
+  execFileSync('git', ['-C', sourceRepo, 'config', 'user.email', 'test@example.com']);
+  execFileSync('git', ['-C', sourceRepo, 'config', 'user.name', 'Test']);
+  execFileSync('git', ['-C', sourceRepo, 'add', '.']);
+  execFileSync('git', ['-C', sourceRepo, 'commit', '-m', 'init skills'], { stdio: 'ignore' });
+
+  const store = new PluginStore({ dataDir });
+  store.mutateSkill({ action: 'upsert', name: 'manual-custom', instructions: '保留手动 Skill' });
+  const synced = await syncSkillHub({ dataDir, repoUrl: sourceRepo });
+  const applied = store.applySkillHubSync(synced);
+
+  assert.equal(applied.sync.total, 2);
+  assert.equal(applied.sync.added, 2);
+  assert.equal(applied.config.skills.length, 3);
+  const agy = applied.config.skills.find(s => s.name === 'agy-review');
+  assert.equal(agy.hubGroup, 'codex');
+  assert.deepEqual(agy.steps, ['local-review']);
+  assert.equal(agy.description, 'Codex agy review skill');
+  assert.ok(applied.config.skills.some(s => s.name === 'manual-custom' && s.source === 'platform'));
+
+  // Toggling a hub skill is preserved across re-sync
+  store.mutateSkill({ action: 'toggle', id: agy.id, enabled: false });
+  const resynced = store.applySkillHubSync(await syncSkillHub({ dataDir, repoUrl: sourceRepo }));
+  assert.equal(resynced.sync.updated, 2);
+  assert.equal(resynced.config.skills.find(s => s.name === 'agy-review').enabled, false);
 });

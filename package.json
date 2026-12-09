@@ -9,6 +9,8 @@
     "start": "node server/index.mjs",
     "dev": "node --watch server/index.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "build:mac": "node scripts/build-macos-app.mjs",
+    "install:mac": "node scripts/build-macos-app.mjs --install"
   }
 }
