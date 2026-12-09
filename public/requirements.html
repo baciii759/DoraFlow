@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#eaf6ff">
+  <link rel="icon" href="/doraemon-bell.svg" type="image/svg+xml">
+  <title>需求管理 · DoraFlow</title>
+  <link rel="stylesheet" href="/liquid-glass.css">
+  <link rel="stylesheet" href="/requirements.css">
+  <script type="module" src="/liquid-glass.js"></script>
+  <script type="module" src="/requirements.js"></script>
+</head>
+<body>
+  <div class="lg-ambient" aria-hidden="true"></div>
+  <header class="rm-header" data-glass-specular>
+    <a class="rm-brand" href="/" aria-label="DoraFlow 首页"><span class="rm-brandmark" aria-hidden="true"><img class="dora-bell-img" src="/doraemon-bell.svg" alt=""></span><span>DoraFlow</span></a>
+    <nav class="rm-navigation" aria-label="主要导航">
+      <a class="rm-button rm-quiet rm-nav-home" href="/"><span class="rm-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/></svg></span><span>返回首页</span></a>
+      <a class="rm-button rm-quiet" href="/plugins"><span class="rm-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg></span><span>插件配置</span></a>
+      <span class="rm-current" aria-current="page">需求管理</span>
+      <a class="rm-button rm-primary" href="/"><span class="rm-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span>新建需求</span></a>
+    </nav>
+  </header>
+  <main class="rm-main">
+    <div class="rm-pagehead"><div><p class="rm-eyebrow">个人工作区</p><h1>需求管理</h1><p class="rm-subtitle">每个需求的进度、日志与产出，都在这里。</p></div><span class="rm-connection" id="connection-state" role="status">正在连接</span></div>
+    <section class="rm-controls" aria-label="查找需求">
+      <label class="rm-search" for="requirements-search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg><span class="rm-sr-only">搜索需求标题或 TAPD</span><input id="requirements-search" type="search" placeholder="搜索需求标题或 TAPD" autocomplete="off" maxlength="300"></label>
+      <div class="rm-filters" role="group" aria-label="需求状态" data-liquid-segmented>
+        <span class="rm-liquid-selector" aria-hidden="true"></span>
+        <button type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button type="button" data-filter="active" aria-pressed="false">进行中</button>
+        <button type="button" data-filter="attention" aria-pressed="false">待处理</button>
+        <button type="button" data-filter="completed" aria-pressed="false">已完成</button>
+        <button type="button" data-filter="archived" aria-pressed="false">已归档</button>
+      </div>
+    </section>
+    <div class="rm-error" id="page-error" role="alert" hidden><p id="page-error-message"></p><button class="rm-textbutton" id="retry-button" type="button">重新加载</button></div>
+    <section class="rm-results" aria-label="需求列表" aria-busy="true" id="requirements-results" data-glass-specular>
+      <div class="rm-listhead" aria-hidden="true"><span>需求</span><span>当前步骤</span><span>状态</span><span>最近更新</span><span></span></div>
+      <ul class="rm-list" id="requirements-list"><li class="rm-empty"><h2>正在读取需求记录</h2><p>稍后即可查看工作流进度。</p></li></ul>
+    </section>
+    <p class="rm-list-summary" id="requirements-summary" aria-live="polite"></p>
+  </main>
+  <footer class="rm-footer">需求记录保存在本机，切换查看不会中断正在执行的工作流。</footer>
+  <div class="rm-lightbox" id="attachment-lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
+    <div class="rm-lightbox-card">
+      <div class="rm-lightbox-head">
+        <div>
+          <h2 id="lightbox-title">需求附件</h2>
+          <p class="rm-lightbox-meta" id="lightbox-meta"></p>
+        </div>
+        <button type="button" class="rm-iconbutton" id="lightbox-close" aria-label="关闭附件预览">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+      <div class="rm-lightbox-stage"><img id="lightbox-image" alt=""></div>
+      <dl class="rm-lightbox-trace" id="lightbox-trace"></dl>
+      <div class="rm-lightbox-actions">
+        <a class="rm-button rm-quiet" id="lightbox-run" href="/requirements">进入工作流</a>
+        <a class="rm-button rm-primary" id="lightbox-download" href="#" download>下载原图</a>
+      </div>
+    </div>
+  </div>
+  <div class="rm-toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "summary", "details", "questions", "artifacts", "evidence", "outputs", "confirmationRequired"],
+  "properties": {
+    "status": {"type": "string", "enum": ["completed", "needs_input", "blocked", "failed"]},
+    "summary": {"type": "string"},
+    "details": {"type": "string"},
+    "questions": {"type": "array", "items": {"type": "string"}},
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "content", "mediaType"],
+        "properties": {"name": {"type": "string"}, "content": {"type": "string"}, "mediaType": {"type": "string"}}
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "value"],
+        "properties": {"label": {"type": "string"}, "value": {"type": "string"}}
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workspacePath", "branch", "headSha", "tapdUrl", "mergeRequestUrl", "ciUrl", "releaseFlowId", "moduleName", "title", "description", "testUrl", "prodUrl", "requiredSteps"],
+      "properties": {
+        "workspacePath": {"type": "string"},
+        "branch": {"type": "string"},
+        "headSha": {"type": "string"},
+        "tapdUrl": {"type": "string"},
+        "mergeRequestUrl": {"type": "string"},
+        "ciUrl": {"type": "string"},
+        "releaseFlowId": {"type": "string"},
+        "moduleName": {"type": "string"},
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "testUrl": {"type": "string"},
+        "prodUrl": {"type": "string"},
+        "requiredSteps": {"type": "array", "items": {"type": "string", "enum": ["test-config", "prod-config", "mergeback"]}}
+      }
+    },
+    "confirmationRequired": {"type": "boolean"}
+  }
+}

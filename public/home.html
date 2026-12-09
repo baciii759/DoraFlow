@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#eaf6ff">
+  <link rel="icon" href="/doraemon-bell.svg" type="image/svg+xml">
+  <title>DoraFlow</title>
+  <link rel="stylesheet" href="/liquid-glass.css">
+  <link rel="stylesheet" href="/home.css">
+  <script type="module" src="/liquid-glass.js"></script>
+  <script type="module" src="/home.js"></script>
+</head>
+<body>
+  <div class="lg-ambient" aria-hidden="true"></div>
+  <main class="home-shell">
+    <header class="home-header">
+      <div class="home-brand" aria-label="DoraFlow">
+        <span class="home-brand-icon" aria-hidden="true">
+          <img class="dora-bell-img" src="/doraemon-bell.svg" alt="">
+        </span>
+        <span class="home-brand-name">DoraFlow</span>
+        <span class="home-brand-dot" aria-hidden="true"></span>
+      </div>
+      <nav class="home-nav" aria-label="页面导航">
+        <a class="home-nav-link" href="/plugins">
+          <span class="home-nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <span>插件配置</span>
+        </a>
+        <a class="home-nav-link" href="/requirements">
+          <span class="home-nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2.7 7M3 4v7h7M12 7v5l3 2"/></svg>
+          </span>
+          <span>需求管理</span>
+        </a>
+      </nav>
+    </header>
+    <section class="home-intake" aria-label="输入需求">
+      <form id="intake-form" class="home-form" novalidate>
+        <label class="home-sr-only" for="intake-input">TAPD 链接或需求描述</label>
+        <div class="home-field-surface" id="intake-surface" data-glass-specular>
+          <textarea id="intake-input" name="input" rows="4" maxlength="40000" spellcheck="false" autocomplete="off" aria-describedby="intake-status"></textarea>
+          <div id="intake-attachments" class="home-attachments" role="list" aria-label="已添加的图片附件" hidden></div>
+          <div class="home-field-bar">
+            <div class="home-bar-left">
+              <input id="intake-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+              <button type="button" id="intake-upload-btn" class="home-tool-btn" aria-label="上传图片" title="上传图片（支持粘贴或拖拽）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.1 0L6 19"/></svg>
+                <span id="intake-upload-count" class="home-tool-count" hidden>0</span>
+              </button>
+            </div>
+            <button type="submit" id="intake-submit-btn" class="home-send-btn" aria-label="发送需求" title="发送（Enter）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>
+            </button>
+          </div>
+          <span class="home-input-light" aria-hidden="true"></span>
+        </div>
+        <p id="intake-status" class="home-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

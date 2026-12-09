@@ -1,0 +1,583 @@
+:root {
+  font: 16px/1.5 var(--apple-font-display);
+  color: var(--apple-ink);
+  scrollbar-width: none;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+body {
+  margin: 0;
+  min-width: 280px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.home-shell {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100svh;
+  padding: 28px 24px 48px;
+  overflow: hidden;
+}
+
+/* Minimal Floating Top Header */
+.home-header {
+  width: min(100%, 1120px);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Floating Liquid Glass Brand Capsule */
+.home-brand {
+  grid-column: 2;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 16px 7px 8px;
+  border-radius: 999px;
+  background: var(--lg-surface-regular);
+  border: 1px solid var(--lg-border-light);
+  box-shadow: var(--lg-shadow-pill), var(--lg-rim-subtle);
+  -webkit-backdrop-filter: var(--lg-blur-md);
+  backdrop-filter: var(--lg-blur-md);
+  color: var(--apple-ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.home-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(29, 43, 83, 0.14);
+  box-shadow:
+    0 2px 8px rgba(0, 122, 198, 0.14),
+    inset 0 1px 0 #ffffff;
+}
+
+.home-brand-name {
+  display: inline-block;
+}
+
+.home-brand-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dora-red);
+  box-shadow: 0 0 8px rgba(229, 57, 53, 0.55);
+  margin-left: -2px;
+}
+
+/* Requirements Management & Plugin Settings Liquid Glass Entries */
+.home-nav {
+  grid-column: 3;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: var(--lg-btn-radius);
+  border: 1px solid var(--lg-border-light);
+  background: var(--lg-btn-glass-bg);
+  box-shadow:
+    0 1px 2px rgba(0, 62, 112, 0.05),
+    0 4px 12px -4px rgba(0, 108, 184, 0.10),
+    var(--lg-rim-subtle);
+  -webkit-backdrop-filter: var(--lg-blur-sm);
+  backdrop-filter: var(--lg-blur-sm);
+  color: var(--apple-ink);
+  font-family: var(--apple-font-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    transform 180ms var(--apple-spring),
+    background 160ms var(--apple-ease),
+    border-color 160ms var(--apple-ease),
+    box-shadow 180ms var(--apple-ease);
+}
+
+.home-nav-link:hover {
+  background: var(--lg-btn-glass-hover);
+  border-color: rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 2px 5px rgba(0, 62, 112, 0.06),
+    0 8px 18px -6px rgba(0, 108, 184, 0.14),
+    var(--lg-rim-subtle);
+  transform: translateY(-0.5px);
+}
+
+.home-nav-link:active {
+  transform: scale(0.975);
+}
+
+.home-nav-link:focus-visible {
+  outline: 3px solid rgba(0, 150, 230, 0.45);
+  outline-offset: 3px;
+}
+
+.home-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  line-height: 0;
+  color: var(--apple-blue-text);
+}
+
+.home-nav-icon svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+.home-intake {
+  width: min(100%, 700px);
+  margin: auto 0;
+  position: relative;
+  padding: 0 0 42px;
+}
+
+.home-form {
+  margin: 0;
+  text-align: left;
+}
+
+/* Sculptural Liquid Glass Input Capsule */
+.home-field-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 28px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.56) 55%,
+    rgba(244, 249, 255, 0.66) 100%
+  );
+  box-shadow:
+    var(--lg-shadow-window),
+    var(--lg-rim-inset);
+  -webkit-backdrop-filter: var(--lg-blur-lg);
+  backdrop-filter: var(--lg-blur-lg);
+  transition:
+    border-color 150ms var(--apple-ease),
+    box-shadow 150ms var(--apple-ease),
+    background 180ms var(--apple-ease);
+}
+
+.home-field-surface:hover {
+  border-color: rgba(255, 255, 255, 0.96);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 255, 255, 0.64) 55%,
+    rgba(246, 250, 255, 0.72) 100%
+  );
+}
+
+.home-field-surface:focus-within {
+  border-color: rgba(255, 255, 255, 0.96);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.72) 60%,
+    rgba(250, 253, 255, 0.78) 100%
+  );
+  box-shadow:
+    var(--lg-shadow-window),
+    var(--lg-rim-inset);
+}
+
+.home-field-surface[data-dragging="true"] {
+  border-color: rgba(0, 150, 230, 0.68);
+  background: linear-gradient(
+    145deg,
+    rgba(242, 250, 255, 0.92) 0%,
+    rgba(232, 246, 255, 0.82) 100%
+  );
+}
+
+.home-field-surface:has(textarea[aria-invalid="true"]) {
+  border-color: rgba(229, 57, 53, 0.70);
+  box-shadow:
+    0 0 0 3px rgba(229, 57, 53, 0.16),
+    var(--lg-shadow-card),
+    var(--lg-rim-subtle);
+}
+
+.home-form[aria-busy="true"] .home-field-surface {
+  opacity: 0.88;
+}
+
+#intake-input {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  min-height: 132px;
+  max-height: 340px;
+  resize: none;
+  outline: none;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 24px 26px 12px;
+  color: var(--apple-ink);
+  font: 400 17px/1.7 var(--apple-font-text);
+  letter-spacing: -0.012em;
+  overflow: auto;
+  touch-action: manipulation;
+  caret-color: var(--apple-blue);
+}
+
+#intake-input[readonly] {
+  color: var(--apple-ink-secondary);
+}
+
+/* Inline Image Attachment Preview Strip */
+.home-attachments {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 22px 10px;
+}
+
+.home-att-chip {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  overflow: visible;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 2px 10px rgba(0, 72, 128, 0.10),
+    inset 0 1px 0 #ffffff;
+}
+
+.home-att-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 13px;
+}
+
+.home-att-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  background: rgba(22, 35, 50, 0.78);
+  color: #ffffff;
+  cursor: pointer;
+  line-height: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.20);
+  transition: transform 150ms var(--apple-spring), background 140ms var(--apple-ease);
+}
+
+.home-att-remove svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+
+.home-att-remove:hover {
+  background: var(--dora-red);
+  transform: scale(1.08);
+}
+
+.home-att-remove:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Minimalist Liquid Glass Action Bar Inside Input Card */
+.home-field-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px 14px;
+}
+
+.home-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  color: var(--apple-ink-secondary);
+  font-family: var(--apple-font-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 150ms var(--apple-ease),
+    color 150ms var(--apple-ease),
+    border-color 150ms var(--apple-ease),
+    transform 160ms var(--apple-spring);
+}
+
+.home-tool-btn svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+}
+
+.home-tool-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.90);
+  border-color: rgba(255, 255, 255, 0.96);
+  color: var(--apple-blue-text);
+}
+
+.home-tool-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.home-tool-btn:disabled {
+  opacity: 0.42;
+  cursor: wait;
+}
+
+.home-tool-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--apple-blue-tint);
+  color: var(--apple-blue-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--lg-btn-primary-border);
+  border-radius: 11px;
+  background: var(--lg-btn-primary-bg);
+  box-shadow: var(--lg-shadow-primary);
+  color: #ffffff;
+  cursor: pointer;
+  line-height: 0;
+  transition:
+    transform 160ms var(--apple-spring),
+    background 150ms var(--apple-ease),
+    box-shadow 160ms var(--apple-ease),
+    opacity 150ms var(--apple-ease);
+}
+
+.home-send-btn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.home-send-btn:hover:not(:disabled) {
+  background: var(--lg-btn-primary-hover);
+  transform: translateY(-0.5px);
+}
+
+.home-send-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.home-send-btn:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.home-tool-btn:focus-visible,
+.home-send-btn:focus-visible,
+.home-att-remove:focus-visible {
+  outline: 3px solid rgba(0, 150, 230, 0.45);
+  outline-offset: 2px;
+}
+
+/* Refractive diagonal glass sheen */
+.home-input-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    130deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.12) 34%,
+    rgba(255, 255, 255, 0) 58%,
+    rgba(198, 224, 255, 0.18) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(125, 158, 204, 0.22);
+}
+
+.home-status {
+  margin: 12px 8px 0;
+  min-height: 20px;
+  color: var(--apple-blue-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.home-status[data-error="true"] {
+  color: var(--apple-red);
+}
+
+.home-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 590px) {
+  .home-shell {
+    padding: 20px 18px 36px;
+    min-height: 100dvh;
+  }
+  .home-header {
+    grid-template-columns: auto 1fr;
+  }
+  .home-brand {
+    grid-column: 1;
+    justify-self: start;
+    font-size: 15px;
+    padding: 6px 14px 6px 7px;
+  }
+  .home-nav {
+    grid-column: 2;
+    justify-self: end;
+    gap: 6px;
+  }
+  .home-nav-link {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .home-intake {
+    padding-bottom: 24px;
+  }
+  .home-field-surface {
+    border-radius: 22px;
+  }
+  #intake-input {
+    min-height: 124px;
+    padding: 20px 20px 10px;
+    font-size: 16px;
+    line-height: 1.7;
+  }
+  .home-attachments {
+    padding-inline: 16px;
+  }
+  .home-field-bar {
+    padding: 6px 14px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .home-brand,
+  .home-nav-link,
+  .home-field-surface,
+  .home-tool-btn {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: #d2d7df;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .home-field-surface,
+  .home-nav-link {
+    border-color: #6b7c92;
+  }
+}

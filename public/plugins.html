@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#eaf6ff">
+  <link rel="icon" href="/doraemon-bell.svg" type="image/svg+xml">
+  <title>插件配置 · DoraFlow</title>
+  <link rel="stylesheet" href="/liquid-glass.css">
+  <link rel="stylesheet" href="/plugins.css">
+  <script type="module" src="/liquid-glass.js"></script>
+  <script type="module" src="/plugins.js"></script>
+</head>
+<body>
+  <div class="lg-ambient" aria-hidden="true"></div>
+  <header class="pg-header" data-glass-specular>
+    <a class="pg-brand" href="/" aria-label="DoraFlow 首页">
+      <span class="pg-brandmark" aria-hidden="true"><img class="dora-bell-img" src="/doraemon-bell.svg" alt=""></span>
+      <span>DoraFlow</span>
+    </a>
+    <nav class="pg-nav" aria-label="主要导航">
+      <a class="pg-button pg-quiet" href="/">
+        <span class="pg-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/></svg></span>
+        <span>返回首页</span>
+      </a>
+      <a class="pg-button pg-quiet" href="/requirements">
+        <span class="pg-btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2.7 7M3 4v7h7M12 7v5l3 2"/></svg></span>
+        <span>需求管理</span>
+      </a>
+      <span class="pg-current" aria-current="page">插件配置</span>
+    </nav>
+  </header>
+
+  <main class="pg-main">
+    <div class="pg-pagehead">
+      <div>
+        <p class="pg-eyebrow">平台与工具解耦</p>
+        <h1>插件配置</h1>
+        <p class="pg-subtitle">仅需配置 Agent CLI 或 API Key 即可使用平台；MCP 与 Skill 均为独立扩展，可按需插拔。</p>
+      </div>
+      <div class="pg-status-badge" id="agent-status-badge" role="status">正在检查引擎…</div>
+    </div>
+
+    <!-- Section 1: Agent Execution Engine (CLI or API Key) -->
+    <section class="pg-card" aria-labelledby="agent-section-title" data-glass-specular>
+      <div class="pg-card-head">
+        <div>
+          <h2 id="agent-section-title">执行引擎（Agent CLI / API Key）</h2>
+          <p class="pg-card-desc">选择一种方式即可驱动工作流，无需预先安装任何 MCP 或 Skill。</p>
+        </div>
+        <div class="pg-mode-switch" role="group" aria-label="Agent 执行模式" data-liquid-segmented>
+          <span class="rm-liquid-selector" aria-hidden="true"></span>
+          <button type="button" data-agent-mode="cli" aria-pressed="true">Agent CLI</button>
+          <button type="button" data-agent-mode="api" aria-pressed="false">API Key</button>
+        </div>
+      </div>
+
+      <form id="agent-form" class="pg-form" novalidate>
+        <div id="agent-cli-fields" class="pg-grid">
+          <label class="pg-field">
+            <span>CLI 类型</span>
+            <select id="cli-preset" name="preset">
+              <option value="codex">Codex CLI</option>
+              <option value="claude">Claude Code CLI</option>
+              <option value="custom">自定义 CLI</option>
+            </select>
+          </label>
+          <label class="pg-field">
+            <span>可执行命令或路径</span>
+            <input id="cli-binary" name="binary" type="text" placeholder="codex" autocomplete="off">
+          </label>
+          <label class="pg-field">
+            <span>执行沙箱</span>
+            <select id="cli-sandbox" name="sandbox">
+              <option value="workspace-write">workspace-write（推荐）</option>
+              <option value="read-only">read-only（只读）</option>
+            </select>
+          </label>
+          <label class="pg-field">
+            <span>附加参数（选填，空格分隔）</span>
+            <input id="cli-extra" name="extraArgs" type="text" placeholder="例如 --model o4-mini" autocomplete="off">
+          </label>
+        </div>
+
+        <div id="agent-api-fields" class="pg-grid" hidden>
+          <label class="pg-field">
+            <span>API Base URL（OpenAI 兼容）</span>
+            <input id="api-base-url" name="baseUrl" type="url" placeholder="https://api.openai.com/v1" autocomplete="off">
+          </label>
+          <label class="pg-field">
+            <span>模型名称</span>
+            <input id="api-model" name="model" type="text" placeholder="gpt-4o / deepseek-chat" autocomplete="off">
+          </label>
+          <label class="pg-field pg-field-wide">
+            <span>API Key <small id="api-key-hint" class="pg-inline-hint"></small></span>
+            <input id="api-key" name="apiKey" type="password" placeholder="输入新的 API Key（已配置时留空保持不变）" autocomplete="new-password">
+          </label>
+        </div>
+
+        <div class="pg-warnings" id="agent-warnings" hidden></div>
+
+        <div class="pg-form-actions">
+          <button type="button" class="pg-button pg-quiet" id="refresh-plugins-btn">重新检测</button>
+          <button type="submit" class="pg-button pg-primary" id="save-agent-btn">保存执行引擎</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Section 2: Independent MCP Plugins -->
+    <section class="pg-card" aria-labelledby="mcp-section-title" data-glass-specular>
+      <div class="pg-card-head">
+        <div>
+          <h2 id="mcp-section-title">MCP 工具插件 <span class="pg-count" id="mcp-count">0</span></h2>
+          <p class="pg-card-desc">独立挂载和启停外部 MCP 服务，与平台核心逻辑解耦。</p>
+        </div>
+      </div>
+
+      <form id="mcp-form" class="pg-inline-form" novalidate>
+        <input id="mcp-name" name="name" type="text" placeholder="名称（如 tapd / gongfeng）" required autocomplete="off">
+        <select id="mcp-transport" name="transport" aria-label="传输协议">
+          <option value="http">HTTP / Streamable</option>
+          <option value="stdio">Stdio 命令</option>
+        </select>
+        <input id="mcp-target" name="target" type="text" placeholder="服务 URL（https://...）或命令" required autocomplete="off">
+        <input id="mcp-desc" name="description" type="text" placeholder="用途说明（选填）" autocomplete="off">
+        <button type="submit" class="pg-button pg-primary">添加 MCP</button>
+      </form>
+
+      <div id="mcp-platform-list" class="pg-list"></div>
+      <details class="pg-discovered" id="mcp-discovered-wrap" hidden>
+        <summary>从当前 CLI 自动发现的 MCP <span id="mcp-discovered-count">0</span></summary>
+        <div id="mcp-discovered-list" class="pg-list pg-list-compact"></div>
+      </details>
+    </section>
+
+    <!-- Section 3: Independent Skill Plugins -->
+    <section class="pg-card" aria-labelledby="skill-section-title" data-glass-specular>
+      <div class="pg-card-head">
+        <div>
+          <h2 id="skill-section-title">Skill 能力插件 <span class="pg-count" id="skill-count">0</span></h2>
+          <p class="pg-card-desc">独立添加本地 SKILL.md 路径或自定义规则说明，可按需绑定到指定节点或全局生效。</p>
+        </div>
+      </div>
+
+      <form id="skill-form" class="pg-inline-form pg-skill-form" novalidate>
+        <input id="skill-name" name="name" type="text" placeholder="Skill 名称" required autocomplete="off">
+        <input id="skill-path" name="path" type="text" placeholder="SKILL.md 路径（或留空填下方说明）" autocomplete="off">
+        <input id="skill-steps" name="steps" type="text" placeholder="适用节点（留空全局，如 develop,local-review）" autocomplete="off">
+        <input id="skill-desc" name="instructions" type="text" placeholder="简短能力说明 / 规则提示（选填）" autocomplete="off">
+        <button type="submit" class="pg-button pg-primary">添加 Skill</button>
+      </form>
+
+      <div id="skill-platform-list" class="pg-list"></div>
+      <details class="pg-discovered" id="skill-discovered-wrap" hidden>
+        <summary>本机目录自动发现的 Skill <span id="skill-discovered-count">0</span></summary>
+        <div id="skill-discovered-list" class="pg-list pg-list-compact"></div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="pg-footer">插件配置仅保存在本机数据目录（plugins.json，权限 0600），API Key 不会明文回传前端。</footer>
+  <div class="pg-toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

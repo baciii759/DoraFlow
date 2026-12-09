@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- DoraEval Pixel Golden Bell -->
+  <rect x="5" y="2" width="6" height="1" fill="#1D2B53" />
+  <rect x="3" y="3" width="10" height="8" fill="#1D2B53" />
+  <rect x="4" y="3" width="8" height="7" fill="#FFD400" />
+  <rect x="5" y="4" width="2" height="2" fill="#FFFDF7" />
+  <rect x="4" y="7" width="8" height="1" fill="#D97706" />
+  <rect x="7" y="8" width="2" height="2" fill="#1D2B53" />
+  <rect x="5" y="11" width="6" height="2" fill="#1D2B53" />
+  <rect x="6" y="11" width="4" height="1" fill="#FFD400" />
+</svg>

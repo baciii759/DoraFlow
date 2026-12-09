@@ -1,0 +1,14 @@
+{
+  "name": "flow-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local requirement workflow console powered by Codex CLI, MCP and Skills.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "dev": "node --watch server/index.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node scripts/check.mjs"
+  }
+}
