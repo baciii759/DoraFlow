@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALLOWED_IMAGE_TYPES, MAX_ATTACHMENT_BYTES, detectImageType } from './store.mjs';
+import { ALLOWED_IMAGE_TYPES, MAX_ATTACHMENT_BYTES, MAX_REVISION_ATTACHMENT_BYTES, MAX_REVISION_TOTAL_BYTES, detectImageType, validateRevisionAttachment } from './store.mjs';
 
 const applicationRoot = fs.realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const MAX_ATTACHMENTS = 8;
@@ -38,6 +38,35 @@ export function normalizeAttachments(value) {
     if (declaredType && declaredType !== detected) throw inputError(`第 ${index + 1} 张图片类型与文件内容不一致。`);
     const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 200) : `image-${index + 1}.${ALLOWED_IMAGE_TYPES[detected]}`;
     return { name, mediaType: detected, buffer };
+  });
+}
+
+export function normalizeRevisionAttachments(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw inputError('附件格式无效。');
+  if (value.length > MAX_ATTACHMENTS) throw inputError(`单次最多上传 ${MAX_ATTACHMENTS} 个附件。`);
+  let total = 0;
+  return value.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw inputError(`第 ${index + 1} 个附件格式无效。`);
+    const name = inputText(item.name, 200, '附件名称', true);
+    const rawData = typeof item.dataBase64 === 'string' ? item.dataBase64.trim() : typeof item.data === 'string' ? item.data.trim() : '';
+    let mediaType = typeof item.mediaType === 'string' ? item.mediaType.trim().toLowerCase() : '';
+    let base64 = rawData;
+    const dataUrl = rawData.match(/^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (dataUrl) {
+      if (!mediaType) mediaType = dataUrl[1].toLowerCase();
+      base64 = dataUrl[2];
+    } else if (/^data:/i.test(rawData)) throw inputError('附件必须使用 Base64 编码。');
+    base64 = base64.replace(/\s+/g, '');
+    if (!base64 || base64.length > Math.ceil(MAX_REVISION_ATTACHMENT_BYTES * 4 / 3) + 16 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+      throw inputError(`第 ${index + 1} 个附件数据无效或超过 8 MB 限制。`);
+    }
+    const buffer = Buffer.from(base64, 'base64');
+    if (buffer.toString('base64').replace(/=+$/, '') !== base64.replace(/=+$/, '')) throw inputError(`第 ${index + 1} 个附件数据无效。`);
+    const detected = validateRevisionAttachment({ name, mediaType, buffer });
+    total += buffer.length;
+    if (total > MAX_REVISION_TOTAL_BYTES) throw inputError('单次附件总大小不能超过 24 MB。');
+    return { name, mediaType: detected.mediaType, buffer };
   });
 }
 
@@ -134,6 +163,7 @@ export function normalizeIntake(input, { bootstrapPath, recentWorkspaces = [] } 
     parentTapdUrl: inputUrl(input.parentTapdUrl, '父需求链接', true),
     testUrl: inputUrl(input.testUrl, '测试环境地址'), prodUrl: inputUrl(input.prodUrl, '正式环境地址'),
     options: {
+      confirmSteps: options.confirmSteps !== false,
       createRequirement: automatic ? classified.inputMode === 'description' : options.createRequirement === true,
       testConfig: options.testConfig === true, prodConfig: options.prodConfig === true,
       mergeBack: automatic ? options.mergeBack === true : options.mergeBack !== false, autoContinue: options.autoContinue !== false,

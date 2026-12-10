@@ -4,11 +4,20 @@ import { randomUUID, createHash } from 'node:crypto';
 
 const MAX_ARTIFACT_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_REVISION_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+export const MAX_REVISION_TOTAL_BYTES = 24 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = Object.freeze({
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
   'image/gif': 'gif',
+});
+export const ALLOWED_DOCUMENT_TYPES = Object.freeze({
+  txt: 'text/plain', log: 'text/plain', md: 'text/markdown', csv: 'text/csv',
+  json: 'application/json', pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 });
 
 function error(message, statusCode = 400) {
@@ -32,11 +41,41 @@ export function detectImageType(buffer) {
   return '';
 }
 
+export function validateRevisionAttachment({ name, mediaType, buffer }) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) throw error('附件内容为空。');
+  if (buffer.length > MAX_REVISION_ATTACHMENT_BYTES) throw error('单个附件不能超过 8 MB。');
+  const detected = detectImageType(buffer);
+  const declared = String(mediaType || '').trim().toLowerCase().replace(/^image\/jpg$/, 'image/jpeg');
+  if (detected) {
+    if (declared && declared !== detected && declared !== 'application/octet-stream') throw error('图片格式与文件内容不一致。');
+    return { mediaType: detected, ext: ALLOWED_IMAGE_TYPES[detected], kind: 'image' };
+  }
+  if (declared.startsWith('image/') || /\.(?:png|jpe?g|webp|gif)$/i.test(String(name))) throw error('图片格式与文件内容不一致。');
+  const ext = path.extname(String(name || '')).slice(1).toLowerCase();
+  const expected = ALLOWED_DOCUMENT_TYPES[ext];
+  if (!expected) throw error('附件格式不受支持，请上传图片、TXT、MD、CSV、JSON、PDF 或 Office 文档。');
+  if (declared && declared !== expected && declared !== 'application/octet-stream'
+    && !(ext === 'md' && declared === 'text/plain') && !(ext === 'csv' && declared === 'application/vnd.ms-excel')) {
+    throw error('附件类型与文件扩展名不一致。');
+  }
+  if (ext === 'pdf') {
+    if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') throw error('PDF 文件内容无效。');
+  } else if (['docx', 'xlsx', 'pptx'].includes(ext)) {
+    if (buffer.subarray(0, 4).toString('hex') !== '504b0304') throw error('Office 文档内容无效。');
+  } else {
+    try {
+      const decoded = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      if (decoded.includes('\0')) throw new Error();
+    } catch { throw error('文本附件必须为有效的 UTF-8 文本。'); }
+  }
+  return { mediaType: expected, ext, kind: 'file' };
+}
+
 function sanitizeFilename(value, ext) {
   const normalized = String(value || '').replace(/[\r\n\0]+/g, '').replace(/\\/g, '/');
   const base = path.basename(normalized).trim();
   const clean = base.replace(/^\.+/, '').slice(0, 200);
-  return clean || `image.${ext}`;
+  return clean || `attachment.${ext}`;
 }
 
 function privateDirectory(directory) {
@@ -192,12 +231,17 @@ export class FileStore {
 
   writeAttachment(runId, { name, mediaType, buffer, source = 'intake', stepId = '' }) {
     safeId(runId);
-    if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw error('图片内容为空。');
-    if (buffer.length > MAX_ATTACHMENT_BYTES) throw error('单张图片不能超过 5 MB。');
-    const detected = detectImageType(buffer);
-    if (!detected || !ALLOWED_IMAGE_TYPES[detected]) throw error('仅支持 PNG、JPG、WebP 或 GIF 图片附件。');
-    if (mediaType && mediaType !== detected) throw error('图片格式与文件内容不一致。');
-    const ext = ALLOWED_IMAGE_TYPES[detected];
+    let fileType;
+    if (source === 'revision') fileType = validateRevisionAttachment({ name, mediaType, buffer });
+    else {
+      if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw error('图片内容为空。');
+      if (buffer.length > MAX_ATTACHMENT_BYTES) throw error('单张图片不能超过 5 MB。');
+      const detected = detectImageType(buffer);
+      if (!detected || !ALLOWED_IMAGE_TYPES[detected]) throw error('仅支持 PNG、JPG、WebP 或 GIF 图片附件。');
+      if (mediaType && mediaType !== detected) throw error('图片格式与文件内容不一致。');
+      fileType = { mediaType: detected, ext: ALLOWED_IMAGE_TYPES[detected], kind: 'image' };
+    }
+    const { ext, kind } = fileType;
     const id = randomUUID();
     const directory = path.join(this.runDir(runId), 'attachments');
     const filePath = path.join(directory, `${id}.${ext}`);
@@ -205,7 +249,8 @@ export class FileStore {
     const metadata = {
       id,
       name: sanitizeFilename(name, ext),
-      mediaType: detected,
+      mediaType: fileType.mediaType,
+      kind,
       ext,
       size: buffer.length,
       sha256,
@@ -225,15 +270,65 @@ export class FileStore {
     const directory = path.join(this.runDir(runId), 'attachments');
     try {
       const metadata = JSON.parse(fs.readFileSync(path.join(directory, `${attachmentId}.json`), 'utf8'));
-      const allowedExt = ALLOWED_IMAGE_TYPES[metadata.mediaType];
-      if (metadata.id !== attachmentId || !allowedExt || metadata.ext !== allowedExt) {
+      const imageExt = ALLOWED_IMAGE_TYPES[metadata.mediaType];
+      const documentType = metadata.source === 'revision' && ALLOWED_DOCUMENT_TYPES[metadata.ext];
+      if (metadata.id !== attachmentId || !(imageExt && metadata.ext === imageExt)
+        && !(documentType && documentType === metadata.mediaType)) {
         throw error('附件记录无效。', 500);
       }
-      const buffer = fs.readFileSync(path.join(directory, `${attachmentId}.${allowedExt}`));
+      const buffer = fs.readFileSync(path.join(directory, `${attachmentId}.${metadata.ext}`));
       return { metadata, buffer };
     } catch (cause) {
       if (cause.code === 'ENOENT') throw error('未找到这个需求附件。', 404);
       throw cause;
     }
+  }
+
+  preferencesFile() {
+    return path.join(this.dataDir, 'preferences.json');
+  }
+
+  getStepPreferences() {
+    const empty = { version: 1, usageCount: 0, lastSelected: [], byMode: {}, stepStats: {}, updatedAt: '' };
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.preferencesFile(), 'utf8'));
+      return {
+        version: 1,
+        usageCount: Math.max(0, Number(parsed?.usageCount) || 0),
+        lastSelected: Array.isArray(parsed?.lastSelected) ? parsed.lastSelected.filter(x => typeof x === 'string') : [],
+        byMode: parsed?.byMode && typeof parsed.byMode === 'object' && !Array.isArray(parsed.byMode) ? parsed.byMode : {},
+        stepStats: parsed?.stepStats && typeof parsed.stepStats === 'object' && !Array.isArray(parsed.stepStats) ? parsed.stepStats : {},
+        updatedAt: typeof parsed?.updatedAt === 'string' ? parsed.updatedAt : '',
+      };
+    } catch (cause) {
+      if (cause.code === 'ENOENT') return empty;
+      throw cause;
+    }
+  }
+
+  saveStepPreferences({ inputMode = 'description', selectedStepIds = [], candidateStepIds = [] } = {}) {
+    const current = this.getStepPreferences();
+    const cleanSelected = [...new Set((Array.isArray(selectedStepIds) ? selectedStepIds : []).filter(x => typeof x === 'string' && x.trim()))];
+    const cleanCandidates = [...new Set((Array.isArray(candidateStepIds) ? candidateStepIds : []).filter(x => typeof x === 'string' && x.trim()))];
+    const selectedSet = new Set(cleanSelected);
+    const mode = typeof inputMode === 'string' && inputMode.trim() ? inputMode.trim() : 'description';
+    const nextStats = { ...current.stepStats };
+    for (const stepId of cleanCandidates) {
+      const prev = nextStats[stepId] && typeof nextStats[stepId] === 'object' ? nextStats[stepId] : { selected: 0, skipped: 0 };
+      nextStats[stepId] = {
+        selected: (Number(prev.selected) || 0) + (selectedSet.has(stepId) ? 1 : 0),
+        skipped: (Number(prev.skipped) || 0) + (selectedSet.has(stepId) ? 0 : 1),
+      };
+    }
+    const next = {
+      version: 1,
+      usageCount: current.usageCount + 1,
+      lastSelected: cleanSelected,
+      byMode: { ...current.byMode, [mode]: cleanSelected },
+      stepStats: nextStats,
+      updatedAt: new Date().toISOString(),
+    };
+    atomicWrite(this.preferencesFile(), `${JSON.stringify(next, null, 2)}\n`);
+    return next;
   }
 }

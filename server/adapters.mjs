@@ -26,10 +26,23 @@ function buildApiUserContent(prompt, run, store) {
   const attachments = Array.isArray(run?.attachments) ? run.attachments : [];
   if (!attachments.length || !store) return prompt;
   const parts = [{ type: 'text', text: prompt }];
-  for (const att of attachments.slice(0, 6)) {
+  const latestIds = new Set(run.revisions?.at(-1)?.attachmentIds || []);
+  let remainingText = 120_000;
+  for (const att of attachments.filter(att => latestIds.has(att.id) && !att.mediaType?.startsWith('image/'))) {
+    const loaded = store.readAttachment(run.id, att.id);
+    if (/^(?:text\/|application\/json$)/.test(loaded.metadata.mediaType)) {
+      const content = loaded.buffer.toString('utf8');
+      const excerpt = content.slice(0, remainingText);
+      remainingText = Math.max(0, remainingText - excerpt.length);
+      parts.push({ type: 'text', text: `修改意见附件：${loaded.metadata.name}\n${excerpt}${excerpt.length < content.length ? '\n[附件内容过长，已截断；若完整内容影响实现，需请求补充。]' : ''}` });
+    } else {
+      parts.push({ type: 'text', text: `修改意见附件：${loaded.metadata.name}（${loaded.metadata.mediaType}）。当前 API 模式没有本地文件读取工具，附件正文未提供；若需要正文才能完成修改，必须返回 blocked，请求切换到可读取本地文件的 CLI 执行器。` });
+    }
+  }
+  for (const att of attachments.filter(att => /^image\/(?:png|jpeg|webp|gif)$/.test(att?.mediaType || '')).slice(-8)) {
     try {
       const loaded = store.readAttachment(run.id, att.id);
-      if (loaded?.buffer && loaded.buffer.length <= 4 * 1024 * 1024) {
+      if (loaded?.buffer && loaded.buffer.length <= 8 * 1024 * 1024) {
         parts.push({
           type: 'image_url',
           image_url: { url: `data:${loaded.metadata.mediaType};base64,${loaded.buffer.toString('base64')}` },
@@ -201,9 +214,11 @@ export class GenericCliAdapter {
     }, { secrets: this.secrets });
   }
 
-  execute({ run, step, attemptDir, prompt, sessionId = null, onEvent = () => {} }) {
+  execute({ run, step, attemptDir, prompt, sessionId = null, env = null, onEvent = () => {} }) {
     let child = null, finished = false, wasCanceled = false;
-    const secrets = this.secrets;
+    const extraEnv = env && typeof env === 'object' ? env : {};
+    const childEnv = { ...process.env, NO_COLOR: '1', ...extraEnv };
+    const secrets = [...new Set([...this.secrets, ...environmentSecrets(childEnv)])];
     const eventFile = path.join(attemptDir, 'events.jsonl');
     const resultFile = path.join(attemptDir, 'result.json');
     const emit = event => {
@@ -252,7 +267,7 @@ export class GenericCliAdapter {
           shell: false,
           detached: process.platform !== 'win32',
           stdio: ['pipe', 'pipe', 'pipe'],
-          env: { ...process.env, NO_COLOR: '1' },
+          env: childEnv,
         });
         child.stdout.setEncoding('utf8');
         child.stdout.on('data', chunk => { stdout += chunk; });

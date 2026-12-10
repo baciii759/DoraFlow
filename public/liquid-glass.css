@@ -242,3 +242,22 @@ body {
     display: none;
   }
 }
+
+/* Native desktop text-only selection (prevent WebKit block/container blue-fill selection) */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+::selection {
+  background: rgba(0, 150, 230, 0.22);
+  color: inherit;
+}
+
+input,
+textarea,
+code,
+pre {
+  -webkit-user-select: text;
+  user-select: text;
+}

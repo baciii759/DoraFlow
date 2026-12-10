@@ -70,6 +70,19 @@ test('resume uses the exact original session without model override or fresh ses
   assert.ok(argv.includes('approval_policy="on-request"') && argv.includes('approvals_reviewer="auto_review"'));
 });
 
+test('CI forces read-only execution even when resuming a workspace-write session', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-runner-ci-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const runner = new CodexRunner({ binary: fixture, sandbox: 'workspace-write' });
+  for (const sessionId of [undefined, '12345678-1234-1234-1234-123456789abc']) {
+    const attemptDir = path.join(directory, sessionId ? 'resumed' : 'fresh');
+    const result = await runner.execute({ run: { workspacePath: directory }, step: { id: 'ci' }, sessionId, attemptDir, prompt: JSON.stringify({ case: 'success' }) }).promise;
+    assert.equal(result.error, null);
+    const argv = JSON.parse(fs.readFileSync(path.join(attemptDir, 'received-argv.json'), 'utf8'));
+    assert.equal(argv[argv.indexOf('-s') + 1], 'read-only');
+  }
+});
+
 test('read-only execution keeps its sandbox while enabling automatic approval review', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-runner-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));

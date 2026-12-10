@@ -183,13 +183,15 @@ export class CodexRunner {
     return redact({ version: version.error ? '' : version.stdout.trim(), authenticated, mcp, skills, warnings }, { secrets: this.secrets });
   }
 
-  execute({ run, step, attemptDir, prompt, sessionId = null, onEvent = () => {} }) {
+  execute({ run, step, attemptDir, prompt, sessionId = null, env = null, onEvent = () => {} }) {
     let child = null, finished = false, wasCanceled = false, killTimer = null;
     let capturedSession = sessionId, turnCompleted = false, turnFailure = '', spawnFailure = '';
     const resultFile = path.join(attemptDir, 'result.json');
     const eventFile = path.join(attemptDir, 'events.jsonl');
     const stderrFile = path.join(attemptDir, 'stderr.log');
-    const secrets = this.secrets;
+    const extraEnv = env && typeof env === 'object' ? env : {};
+    const childEnv = { ...process.env, NO_COLOR: '1', ...extraEnv };
+    const secrets = [...new Set([...this.secrets, ...environmentSecrets(childEnv)])];
     const emit = event => {
       const sanitized = redact({ level: 'info', ...event }, { secrets });
       try { fs.appendFileSync(eventFile, `${JSON.stringify(sanitized)}\n`, { mode: 0o600 }); } catch { /* Completion will surface inaccessible output. */ }
@@ -255,18 +257,24 @@ export class CodexRunner {
         // Keep filesystem sandboxing while routing MCP/command approval requests
         // through Codex's supported automatic reviewer. Explicit session config
         // also updates a resumed thread previously saved with policy "never".
-        const args = ['-c', 'approval_policy="on-request"', '-c', 'approvals_reviewer="auto_review"', '-s', this.sandbox, '-C', run.workspacePath, 'exec'];
+        const sandbox = ['ci', 'mr-status'].includes(step?.id) ? 'read-only' : this.sandbox;
+        const args = ['-c', 'approval_policy="on-request"', '-c', 'approvals_reviewer="auto_review"', '-s', sandbox, '-C', run.workspacePath, 'exec'];
         if (sessionId) args.push('resume');
+        const imageAttachments = (Array.isArray(run.attachments) ? run.attachments : [])
+          .filter(attachment => /^image\/(?:png|jpeg|webp|gif)$/.test(attachment?.mediaType || '')
+            && typeof attachment.path === 'string' && path.isAbsolute(attachment.path))
+          .slice(-8);
+        for (const attachment of imageAttachments) args.push('--image', attachment.path);
         args.push('--json', '--skip-git-repo-check', '--output-schema', schemaPath, '--output-last-message', resultFile);
         if (sessionId) args.push(sessionId);
         args.push('-');
-        emit({ type: 'system', message: sessionId ? '继续已有 Codex 会话' : '启动 Codex 处理步骤', detail: { stepId: step?.id, workspacePath: run.workspacePath, sandbox: this.sandbox, approvalPolicy: 'on-request', approvalReviewer: 'auto_review' } });
+        emit({ type: 'system', message: sessionId ? '继续已有 Codex 会话' : '启动 Codex 处理步骤', detail: { stepId: step?.id, workspacePath: run.workspacePath, sandbox, approvalPolicy: 'on-request', approvalReviewer: 'auto_review' } });
         child = spawn(this.binary, args, {
           cwd: run.workspacePath,
           shell: false,
           detached: process.platform !== 'win32',
           stdio: ['pipe', 'pipe', 'pipe'],
-          env: { ...process.env, NO_COLOR: '1' },
+          env: childEnv,
         });
         flushStdout = feedLines(child.stdout, line => {
           if (!line.trim()) return;

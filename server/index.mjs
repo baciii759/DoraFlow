@@ -140,15 +140,20 @@ export async function createApplication(options = {}) {
         response.on('close', () => { streams.delete(response); clearInterval(heartbeat); });
         return;
       }
-      const match = url.pathname.match(/^\/api\/runs\/([^/]+)(?:\/(control|events|artifacts|attachments)(?:\/([^/]+))?)?$/);
+      const match = url.pathname.match(/^\/api\/runs\/([^/]+)(?:\/(control|events|artifacts|attachments|mr-status)(?:\/([^/]+))?)?$/);
       if (match) {
         const id = decodeURIComponent(match[1]);
         const run = engine.get(id);
         if (!run) throw httpError(404, '未找到这个需求的工作流。');
         if (!match[2] && method === 'GET') return json(response, 200, run);
+        if (match[2] === 'mr-status' && !match[3] && method === 'POST') {
+          if (closing) throw httpError(503, '服务正在停止，请稍后重试。');
+          const body = await readJSON(request);
+          return json(response, 202, await engine.refreshMrStatus(id, { force: body.force === true }));
+        }
         if (match[2] === 'control' && method === 'POST') {
           if (closing) throw httpError(503, '服务正在停止，请稍后重试。');
-          return json(response, 200, await engine.control(id, await readJSON(request)));
+          return json(response, 200, await engine.control(id, await readJSON(request, UPLOAD_BODY_LIMIT)));
         }
         if (match[2] === 'events' && method === 'GET') {
           const after = Number(url.searchParams.get('after') || '0');
@@ -173,7 +178,7 @@ export async function createApplication(options = {}) {
             'Content-Type': attachment.metadata.mediaType,
             'Content-Length': String(attachment.buffer.length),
             'Cache-Control': 'private, max-age=3600',
-            'Content-Disposition': url.searchParams.get('download') === '1'
+            'Content-Disposition': url.searchParams.get('download') === '1' || !attachment.metadata.mediaType.startsWith('image/')
               ? `attachment; filename*=UTF-8''${encodeURIComponent(name)}`
               : `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
           };

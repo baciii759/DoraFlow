@@ -1936,6 +1936,110 @@ body {
   margin-top: 16px;
 }
 
+#flow-studio .fs-mr-status {
+  margin: 18px 0;
+  padding: 20px 22px;
+  border: 1px solid rgba(0, 139, 220, .14);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .78);
+  box-shadow: var(--lg-shadow-pill);
+}
+
+#flow-studio .fs-mr-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+#flow-studio .fs-mr-status-caption,
+#flow-studio .fs-mr-status-meta,
+#flow-studio .fs-mr-sync-note {
+  color: var(--apple-ink-secondary);
+  font-size: 12px;
+}
+
+#flow-studio .fs-mr-status h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 17px;
+}
+
+#flow-studio .fs-mr-status-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 14px;
+  line-height: 1.7;
+}
+
+#flow-studio .fs-mr-status-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#flow-studio .fs-mr-status[data-mr-state="merged"] h3,
+#flow-studio .fs-mr-state[data-mr-state="merged"] {
+  color: #137d59;
+}
+
+#flow-studio .fs-mr-state {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--apple-ink-secondary);
+}
+
+#flow-studio .fs-meta-pill .fs-mr-state {
+  font-weight: 600;
+}
+
+#flow-studio .fs-mr-state[data-mr-state="opened"],
+#flow-studio .fs-mr-state[data-mr-state="reopened"] {
+  color: #9a5b13;
+}
+
+#flow-studio .fs-mr-state[data-mr-state="closed"] {
+  color: var(--apple-ink-tertiary);
+}
+
+#flow-studio .fs-mr-sync-error {
+  margin: 12px 0 0;
+  color: #a05b16;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+#flow-studio .fs-mr-sync-note {
+  margin: 12px 0 0;
+  line-height: 1.6;
+}
+
+#flow-studio .fs-ci-history {
+  margin: 18px 0;
+}
+
+#flow-studio .fs-ci-history > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--apple-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  #flow-studio .fs-mr-status {
+    padding: 17px;
+  }
+  #flow-studio .fs-mr-status-head {
+    flex-wrap: wrap;
+  }
+}
+
 #flow-studio .fs-markdown {
   font-size: 13px;
   line-height: 1.85;
@@ -2043,6 +2147,8 @@ body {
 #flow-studio .fs-context dt {
   font-size: 12px;
   color: var(--apple-ink-tertiary);
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #flow-studio .fs-evidence dd,
@@ -2054,6 +2160,9 @@ body {
   color: var(--apple-ink-secondary);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  justify-self: start;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 #flow-studio .fs-evidence dd .fs-icon,
@@ -2074,23 +2183,54 @@ body {
 
 #flow-studio .fs-form-details > summary,
 #flow-studio .fs-context > summary,
-#flow-studio .fs-tools-skills > summary {
+#flow-studio .fs-tools-skills > summary,
+#flow-studio .fs-ci-history > summary,
+#flow-studio .fs-event-detail > summary {
   color: var(--apple-ink-secondary);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #flow-studio .fs-context dl {
   grid-template-columns: 76px minmax(0, 1fr);
   border: 0;
   padding: 12px 0 0;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #flow-studio .fs-context dd.fs-markdown {
+  justify-self: stretch;
   white-space: normal;
   font-size: 13px;
   line-height: 1.8;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#flow-studio .fs-markdown p,
+#flow-studio .fs-markdown h1,
+#flow-studio .fs-markdown h2,
+#flow-studio .fs-markdown h3,
+#flow-studio .fs-markdown li,
+#flow-studio .fs-markdown td,
+#flow-studio .fs-markdown th,
+#flow-studio .fs-markdown pre,
+#flow-studio .fs-markdown code,
+#flow-studio .fs-markdown a,
+#flow-studio h1,
+#flow-studio .fs-result-summary h3,
+#flow-studio .fs-checkpoint-message,
+#flow-studio .fs-qa-q > span:last-child,
+#flow-studio .fs-logrow p,
+#flow-studio .fs-logrow time,
+#flow-studio .fs-tapd-url,
+#flow-studio .fs-code {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 #flow-studio .fs-context dd.fs-markdown > :first-child {
@@ -2172,6 +2312,159 @@ body {
 
 #flow-studio .fs-load-more {
   margin-bottom: 14px;
+}
+
+#flow-studio .fs-rework {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid var(--lg-border-light);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+#flow-studio .fs-rework-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+#flow-studio .fs-rework-head h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#flow-studio .fs-rework-head p,
+#flow-studio .fs-rework-branch {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--apple-ink-secondary);
+}
+
+#flow-studio .fs-rework-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--lg-hairline);
+}
+
+#flow-studio .fs-rework-branch code {
+  font-family: var(--apple-font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+#flow-studio .fs-rework-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--lg-border-light);
+  border-radius: 12px;
+}
+
+#flow-studio .fs-rework-drop > span {
+  flex: 1 1 190px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--apple-ink-tertiary);
+}
+
+#flow-studio .fs-rework-form.is-dragover .fs-rework-drop {
+  background: rgba(0, 122, 255, 0.06);
+  border-color: var(--apple-blue);
+}
+
+#flow-studio .fs-rework-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 8px;
+}
+
+#flow-studio .fs-rework-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--lg-border-light);
+  border-radius: 12px;
+}
+
+#flow-studio .fs-rework-thumb {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  place-items: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(235, 241, 249, 0.7);
+  cursor: pointer;
+}
+
+#flow-studio .fs-rework-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#flow-studio .fs-rework-filename {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+}
+
+#flow-studio .fs-rework-filename strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+#flow-studio .fs-rework-filename small {
+  color: var(--apple-ink-tertiary);
+  font-size: 11px;
+}
+
+#flow-studio .fs-rework-file > button:last-child {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+}
+
+#flow-studio .fs-rework-form .fs-sheet-actions,
+#flow-studio .fs-rework-form .fs-inline-error {
+  margin: 0;
+}
+
+#flow-studio .fs-file-preview {
+  display: grid;
+  place-items: center;
+  color: var(--apple-ink-secondary);
+}
+
+#flow-studio .fs-att-preview > .fs-file-preview {
+  width: 100%;
+  height: 100%;
+}
+
+#flow-studio .fs-ctx-att > .fs-file-preview {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
 }
 
 /* macOS Liquid Glass Modal Sheets */
@@ -2577,6 +2870,229 @@ body {
   padding: 0 14px;
   font-family: var(--apple-font-mono);
   font-size: 13px;
+}
+
+/* In-Memory Smurfs Cookie Input Card */
+#flow-studio .fs-cookie-card {
+  margin-bottom: 14px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(0, 150, 230, 0.22);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(235, 247, 255, 0.72) 100%);
+  box-shadow: var(--lg-shadow-pill), var(--lg-rim-subtle);
+}
+
+#flow-studio .fs-cookie-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#flow-studio .fs-cookie-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#flow-studio .fs-cookie-status {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(29, 39, 56, 0.06);
+  color: var(--apple-ink-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+#flow-studio .fs-cookie-status.is-ready {
+  background: var(--apple-green-tint);
+  color: var(--apple-green);
+  font-weight: 600;
+}
+
+#flow-studio .fs-cookie-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--apple-ink-secondary);
+}
+
+#flow-studio .fs-cookie-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+#flow-studio .fs-cookie-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  font-family: var(--apple-font-mono);
+  font-size: 12px;
+}
+
+/* Step Selection & Habit Memory Panel */
+#flow-studio .fs-plan-checkpoint {
+  padding: 18px 20px;
+}
+
+#flow-studio .fs-plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+
+#flow-studio .fs-plan-badges,
+#flow-studio .fs-plan-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#flow-studio .fs-plan-habit {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(245, 184, 0, 0.16);
+  color: #8a5c00;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+#flow-studio .fs-plan-counter {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--apple-ink-secondary);
+  margin-right: 4px;
+}
+
+#flow-studio .fs-plan-group {
+  margin-bottom: 12px;
+}
+
+#flow-studio .fs-plan-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--apple-ink-tertiary);
+  letter-spacing: 0.02em;
+  margin-bottom: 7px;
+}
+
+#flow-studio .fs-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+#flow-studio .fs-plan-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.56);
+  color: var(--apple-ink-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 150ms var(--apple-ease), border-color 150ms var(--apple-ease), box-shadow 150ms var(--apple-ease), color 150ms var(--apple-ease);
+}
+
+#flow-studio .fs-plan-chip:hover {
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--apple-ink);
+}
+
+#flow-studio .fs-plan-chip.is-selected {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 245, 255, 0.78) 100%);
+  border-color: rgba(0, 150, 230, 0.30);
+  color: var(--apple-ink);
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(0, 134, 218, 0.09), inset 0 1px 0 #ffffff;
+}
+
+#flow-studio .fs-plan-chip input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+#flow-studio .fs-plan-check {
+  width: 17px;
+  height: 17px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(29, 39, 56, 0.22);
+  background: rgba(255, 255, 255, 0.85);
+  color: transparent;
+  transition: background 140ms var(--apple-ease), border-color 140ms var(--apple-ease), color 140ms var(--apple-ease);
+}
+
+#flow-studio .fs-plan-check .fs-icon,
+#flow-studio .fs-plan-check svg {
+  width: 11px;
+  height: 11px;
+}
+
+#flow-studio .fs-plan-chip.is-selected .fs-plan-check {
+  border-color: transparent;
+  background: linear-gradient(180deg, #27b5ff 0%, #0088db 100%);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 134, 218, 0.28);
+}
+
+#flow-studio .fs-plan-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#flow-studio .fs-plan-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lg-hairline);
+}
+
+#flow-studio .fs-plan-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--apple-ink-secondary);
+  cursor: pointer;
+}
+
+#flow-studio .fs-plan-remember input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--apple-blue);
 }
 
 #flow-studio .fs-button.fs-danger {

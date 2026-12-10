@@ -102,7 +102,8 @@ test('single input API selects existing TAPD or automatic requirement creation w
     assert.equal(describedResponse.status, 201);
     const described = await describedResponse.json();
     assert.equal(described.options.createRequirement, true);
-    assert.equal(described.currentStepId, 'create');
+    assert.equal(described.currentStepId, 'plan');
+    assert.equal(described.steps.find(step => step.id === 'create').status, 'pending');
     assert.equal(described.status, 'draft');
     assert.notEqual(described.workspacePath, linked.workspacePath);
     assert.equal((await current.post('/api/runs', { input: 'https://tapd.woa.com/not-a-story' })).status, 400);

@@ -48,7 +48,8 @@ test('single TAPD story link is an existing requirement and does not enable crea
   const run = await engine.create({ input: tapdUrl, options: { createRequirement: true } });
   assert.equal(run.inputMode, 'tapd'); assert.equal(run.input, tapdUrl);
   assert.equal(run.tapdUrl, tapdUrl); assert.equal(run.options.createRequirement, false);
-  assert.equal(run.steps[0].status, 'skipped'); assert.equal(run.currentStepId, 'clarify');
+  assert.equal(run.currentStepId, 'plan');
+  assert.equal(run.steps.find(step => step.id === 'create').status, 'skipped');
   assert.equal(run.workspaceMode, 'bootstrap'); assert.equal(run.titlePending, true);
   assert.ok(run.workspacePath.startsWith(fs.realpathSync(store.runDir(run.id)) + path.sep));
   assert.ok(fs.statSync(run.workspacePath).isDirectory());
@@ -58,7 +59,9 @@ test('a description alone creates a private bootstrap and automatically starts w
   const { engine } = await setup(t);
   const run = await engine.create({ input: '需求列表支持按团队筛选。切换团队时重置分页。', options: { createRequirement: false } });
   assert.equal(run.inputMode, 'description'); assert.equal(run.options.createRequirement, true);
-  assert.equal(run.currentStepId, 'create'); assert.equal(run.title, '需求列表支持按团队筛选');
+  assert.equal(run.currentStepId, 'plan');
+  assert.equal(run.steps.find(step => step.id === 'create').status, 'pending');
+  assert.equal(run.title, '需求列表支持按团队筛选');
   assert.equal(run.workspaceMode, 'bootstrap'); assert.equal(run.automatic, true);
   assert.notEqual(run.workspacePath, path.resolve('.'));
 });
@@ -82,7 +85,7 @@ test('separate requests keep isolated bootstrap contexts and input survives rest
 
 test('verified TAPD metadata replaces the provisional history title and enriches context', async t => {
   const { engine, runner, store } = await setup(t);
-  const run = await engine.create({ input: tapdUrl, options: { autoContinue: false } });
+  const run = await engine.create({ input: tapdUrl, options: { confirmSteps: false, autoContinue: false } });
   await engine.control(run.id, { action: 'start' }); await until(() => runner.calls.length === 1);
   runner.finish(result({ title: 'MCP 已回读的需求标题', description: 'TAPD 真实正文', testUrl: 'https://test.example.com/', prodUrl: 'https://prod.example.com/' }));
   await until(() => !engine.active);
@@ -95,7 +98,7 @@ test('verified TAPD metadata replaces the provisional history title and enriches
 
 test('description creation requires verified TAPD identity and enables needed optional nodes', async t => {
   const { engine, runner } = await setup(t);
-  const run = await engine.create({ input: '给新功能接入测试和正式灰度配置', options: { autoContinue: false } });
+  const run = await engine.create({ input: '给新功能接入测试和正式灰度配置', options: { confirmSteps: false, autoContinue: false } });
   await engine.control(run.id, { action: 'start' }); await until(() => runner.calls.length === 1);
   runner.finish(result({ title: '已回读的新需求', tapdUrl, requiredSteps: ['test-config', 'prod-config'] }));
   await until(() => !engine.active);
@@ -109,17 +112,17 @@ test('description creation requires verified TAPD identity and enables needed op
 
 test('automatic creation cannot claim completion without a read-back requirement link and title', async t => {
   const { engine, runner } = await setup(t);
-  const run = await engine.create({ input: '增加审批记录', options: { autoContinue: false } });
+  const run = await engine.create({ input: '增加审批记录', options: { confirmSteps: false, autoContinue: false } });
   await engine.control(run.id, { action: 'start' }); await until(() => runner.calls.length === 1);
   runner.finish(result()); await until(() => !engine.active);
   assert.equal(engine.get(run.id).status, 'failed');
-  assert.equal(engine.get(run.id).steps[0].status, 'failed');
+  assert.equal(engine.get(run.id).steps.find(step => step.id === 'create').status, 'failed');
 });
 
 test('bootstrap can adopt a verified Git repository and resume in that repository', async t => {
   const { directory, engine, runner } = await setup(t);
   const repository = makeRepository(path.join(directory, 'business-repository'));
-  const run = await engine.create({ input: tapdUrl, options: { autoContinue: false } });
+  const run = await engine.create({ input: tapdUrl, options: { confirmSteps: false, autoContinue: false } });
   await engine.control(run.id, { action: 'start' }); await until(() => runner.calls.length === 1);
   runner.finish(result({ title: '已读取的业务需求', workspacePath: repository })); await until(() => !engine.active);
   assert.equal(engine.get(run.id).workspaceMode, 'repository');
@@ -135,7 +138,7 @@ test('repository discovery rejects an unrelated location without replacing boots
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-outside-'));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   makeRepository(outside);
-  const run = await engine.create({ input: tapdUrl, options: { autoContinue: false } });
+  const run = await engine.create({ input: tapdUrl, options: { confirmSteps: false, autoContinue: false } });
   await engine.control(run.id, { action: 'start' }); await until(() => runner.calls.length === 1);
   runner.finish(result({ title: '已读取的业务需求', workspacePath: outside })); await until(() => !engine.active);
   assert.equal(engine.get(run.id).status, 'failed'); assert.equal(engine.get(run.id).workspacePath, run.workspacePath);
@@ -146,7 +149,7 @@ test('repository discovery rejects an unrelated location without replacing boots
 test('legacy explicit options are not overwritten by automatic optional-step suggestions', async t => {
   const { directory, engine, runner } = await setup(t);
   const workspacePath = path.join(directory, 'legacy'); fs.mkdirSync(workspacePath);
-  const run = await engine.create({ title: '旧 API 需求', description: '保留显式选项', workspacePath, options: { autoContinue: false, testConfig: false, prodConfig: false } });
+  const run = await engine.create({ title: '旧 API 需求', description: '保留显式选项', workspacePath, options: { confirmSteps: false, autoContinue: false, testConfig: false, prodConfig: false } });
   await engine.control(run.id, { action: 'start' }); await until(() => runner.calls.length === 1);
   runner.finish(result({ requiredSteps: ['test-config', 'prod-config'] })); await until(() => !engine.active);
   assert.equal(engine.get(run.id).inputMode, 'legacy');

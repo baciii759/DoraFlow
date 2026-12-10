@@ -5,8 +5,9 @@ import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createSteps, buildPrompt, CODE_EDIT_STEPS, APPROVAL_REQUIRED_STEPS, VERIFY_WRITEBACK_STEPS, WORKFLOW_TEMPLATE } from './workflow.mjs';
-import { normalizeIntake, inputText as text, inputUrl as webUrl, parseTapdStoryLink, validateDiscoveredRepository } from './intake.mjs';
+import { createSteps, buildPrompt, CODE_EDIT_STEPS, APPROVAL_REQUIRED_STEPS, SMURFS_STEPS, VERIFY_WRITEBACK_STEPS, WORKFLOW_TEMPLATE, recommendedStepsFor } from './workflow.mjs';
+import { normalizeIntake, normalizeRevisionAttachments, inputText as text, inputUrl as webUrl, parseTapdStoryLink, validateDiscoveredRepository } from './intake.mjs';
+import { MR_STATUS_TTL_MS, getCurrentMergeRequestUrl, parseMergeRequestUrl, parseMrStatusResult, buildMrStatusPrompt } from './mr-status.mjs';
 
 const execFileAsync = promisify(execFile);
 const TERMINAL = new Set(['completed', 'canceled']);
@@ -21,6 +22,11 @@ export class WorkflowEngine extends EventEmitter {
     this.pluginStore = pluginStore;
     this.queue = [];
     this.active = null;
+    this.statusActive = null;
+    this.statusQueue = [];
+    this.statusJobs = new Map();
+    this.smurfsCookies = new Map();
+    this.lastSmurfsCookie = '';
     this.draining = false;
     this.scheduled = false;
     this.closing = false;
@@ -30,6 +36,18 @@ export class WorkflowEngine extends EventEmitter {
     const validIds = new Set(WORKFLOW_TEMPLATE.map(x => x.id));
     for (const run of this.store.listRuns({ includeArchived: true })) {
       let migrated = false;
+      if (run.mrStatus?.refreshing) {
+        run.mrStatus.refreshing = false;
+        run.mrStatus.error = '上次状态同步已中断，可重新刷新。';
+        migrated = true;
+      }
+      const ci = run.steps.find(step => step.id === 'ci');
+      const ciDefinition = WORKFLOW_TEMPLATE.find(step => step.id === 'ci');
+      if (ci && (ci.name !== ciDefinition.name || JSON.stringify(ci.skillPaths) !== JSON.stringify(ciDefinition.skillPaths))) {
+        ci.name = ciDefinition.name;
+        ci.skillPaths = ciDefinition.skillPaths;
+        migrated = true;
+      }
       if (!TERMINAL.has(run.status) && Array.isArray(run.steps)) {
         for (const step of run.steps) {
           if (!validIds.has(step.id) && step.status === 'pending') {
@@ -65,8 +83,34 @@ export class WorkflowEngine extends EventEmitter {
     }
   }
 
+  _getSmurfsCookie(id) {
+    return this.smurfsCookies.get(id) || this.lastSmurfsCookie || process.env.SMURFS_COOKIE || '';
+  }
+
   list(options) { return this.store.listRuns(options); }
-  get(id) { return this.store.getRun(id); }
+  get(id) {
+    const run = this.store.getRun(id);
+    if (run) run.smurfsAuthReady = Boolean(this._getSmurfsCookie(id));
+    return run;
+  }
+
+  async refreshMrStatus(id, { force = false } = {}) {
+    if (this.closing) throw apiError('应用正在退出，请稍后重试。', 503);
+    const run = this.get(id);
+    const target = parseMergeRequestUrl(getCurrentMergeRequestUrl(run));
+    if (this.statusJobs.has(id)) return run;
+    const previous = run.mrStatus?.url === target.url ? run.mrStatus : null;
+    if (!force && previous?.state === 'merged') return run;
+    const lastAttempt = Date.parse(previous?.lastAttemptAt || previous?.checkedAt || '');
+    if (!force && Number.isFinite(lastAttempt) && Date.now() - lastAttempt < MR_STATUS_TTL_MS) return run;
+    const job = { id: randomUUID(), runId: id, target };
+    this.statusJobs.set(id, job);
+    this.statusQueue.push(job);
+    run.mrStatus = { ...(previous || {}), url: target.url, refreshing: true, error: '', lastAttemptAt: now() };
+    this._save(run);
+    this._schedule();
+    return this.get(id);
+  }
 
   async create(input) {
     if (this.closing) throw apiError('应用正在退出，请稍后重试。', 503);
@@ -105,7 +149,7 @@ export class WorkflowEngine extends EventEmitter {
     if (this.closing) throw apiError('应用正在退出，请稍后重试。', 503);
     const run = this.get(id);
     const { action } = input;
-    if (!['start', 'pause', 'resume', 'retry', 'cancel', 'answer', 'approve', 'archive', 'unarchive', 'skip'].includes(action)) throw apiError('不支持这个操作。');
+    if (!['start', 'pause', 'resume', 'retry', 'cancel', 'answer', 'approve', 'archive', 'unarchive', 'skip', 'confirm_plan', 'return_to_develop', 'set_smurfs_cookie'].includes(action)) throw apiError('不支持这个操作。');
     if (action === 'archive' || action === 'unarchive') {
       if (action === 'archive' && ['running', 'queued'].includes(run.status)) throw apiError('请先暂停正在执行或排队的工作流，再归档。', 409);
       run.archived = action === 'archive';
@@ -114,6 +158,161 @@ export class WorkflowEngine extends EventEmitter {
       return this.get(id);
     }
     if (run.archived) throw apiError('请先恢复已归档的工作流。', 409);
+    if (action === 'set_smurfs_cookie') {
+      if (input.clear === true) {
+        this.smurfsCookies.delete(id);
+        this.lastSmurfsCookie = '';
+        this._event(id, { type: 'system', stepId: run.currentStepId, message: '已清除蓝绿临时访问凭证。' });
+        return this.get(id);
+      }
+      if (typeof input.cookie !== 'string') throw apiError('请填写有效的蓝绿 Cookie 凭证。');
+      const normalized = input.cookie.trim().replace(/^cookie\s*:\s*/i, '').trim();
+      if (!normalized || normalized.length > 16_384 || /[\r\n]/.test(normalized)) {
+        throw apiError('Cookie 格式无效（不能为空、不能包含换行，且长度不超过 16 KB）。');
+      }
+      this.smurfsCookies.set(id, normalized);
+      this.lastSmurfsCookie = normalized;
+      this._event(id, { type: 'system', stepId: run.currentStepId, message: '已临时配置蓝绿访问凭证（仅存于内存，未落盘）。' });
+      if (input.resume === true && run.status === 'awaiting_input' && run.checkpoint?.kind === 'input' && SMURFS_STEPS.has(run.checkpoint.stepId)) {
+        run.pendingInput = {
+          action: 'answer',
+          text: '用户已通过工作台临时配置 SMURFS_COOKIE 环境变量，请直接使用 process.env.SMURFS_COOKIE 继续执行（不要输出 Cookie 值）。',
+          stepId: run.checkpoint.stepId,
+          digest: run.checkpoint.digest,
+          at: now(),
+        };
+        run.checkpoint = null;
+        run.recovery = true;
+        this._enqueue(run);
+        this._event(id, { type: 'system', stepId: run.currentStepId, message: '已应用蓝绿凭证并继续执行当前步骤。' });
+      }
+      return this.get(id);
+    }
+    if (action === 'retry' && input.stepId && input.stepId !== run.currentStepId) throw apiError('当前步骤已变化，请刷新后重试。', 409);
+    if (action === 'retry' && run.currentStepId === 'mr') {
+      const step = run.steps.find(candidate => candidate.id === 'mr');
+      if (!step || ['succeeded', 'skipped'].includes(step.status) || !['awaiting_input', 'paused', 'failed', 'interrupted'].includes(run.status)) throw apiError('当前状态不支持重试发布分支 MR。', 409);
+      if (this.active?.runId === id) throw apiError('当前执行正在停止，请稍后重试。', 409);
+      if (input.digest && input.digest !== run.checkpoint?.digest) throw apiError('待处理内容已变化，请刷新后重试。', 409);
+      run.checkpoint = null;
+      run.approval = null;
+      run.pendingInput = { action: 'retry', stepId: 'mr', text: '重新查询目标发布分支和已有 MR 状态，重新推荐目标分支并等待确认。此前的目标分支确认已失效，本次重试尚未授权创建或更新 MR。', at: now() };
+      run.recovery = true;
+      step.summary = '';
+      delete step.result;
+      this._enqueue(run);
+      this._event(id, { type: 'system', stepId: 'mr', message: '已请求重试发布分支 MR，将重新核对目标分支与已有 MR。' });
+      return this.get(id);
+    }
+    if (action === 'return_to_develop') {
+      if (!['paused', 'interrupted', 'failed', 'awaiting_input', 'completed'].includes(run.status)) throw apiError('请先暂停工作流，再返回需求开发。', 409);
+      if (this.active?.runId === id) throw apiError('当前执行正在停止，请稍后再返回需求开发。', 409);
+      const developIndex = run.steps.findIndex(step => step.id === 'develop');
+      const develop = run.steps[developIndex];
+      if (!develop || develop.status !== 'succeeded') throw apiError('需求开发完成后才能返回继续修改。', 409);
+      const branchEvidence = run.steps.find(step => step.id === 'branch')?.result?.outputs?.branch
+        || develop.attempts.find(attempt => attempt.status === 'succeeded' && attempt.result?.outputs?.branch)?.result.outputs.branch;
+      const branch = run.developmentContext?.branch || run.sourceContext?.branch || branchEvidence || run.outputs?.branch;
+      if (!branch || branch === 'master' || run.workspaceMode === 'bootstrap') throw apiError('无法确认原需求分支，请先核对开发目录与分支。', 409);
+      const revisionText = text(input.text, 40000, '修改意见');
+      const pendingAttachments = normalizeRevisionAttachments(input.attachments);
+      if (!revisionText && !pendingAttachments.length) throw apiError('请填写修改意见，或上传附件、图片。');
+      const attachments = pendingAttachments.map(item => this.store.writeAttachment(id, { ...item, source: 'revision', stepId: 'develop' }));
+      const revision = {
+        id: randomUUID(), number: (run.revisions?.length || 0) + 1, createdAt: now(),
+        text: revisionText, attachmentIds: attachments.map(item => item.id),
+        fromStepId: run.currentStepId, branch, workspacePath: run.developmentContext?.workspacePath || run.workspacePath,
+        previousOutputs: { ...run.outputs },
+        previousSteps: run.steps.slice(developIndex).map(step => ({ id: step.id, status: step.status, summary: step.summary, result: step.result || null })),
+      };
+      run.developmentContext = { branch, workspacePath: revision.workspacePath };
+      run.revisions = [...(run.revisions || []), revision];
+      run.attachments = [...(run.attachments || []), ...attachments];
+      for (const step of run.steps.slice(developIndex)) {
+        if (step.status !== 'skipped') { step.status = 'pending'; step.summary = ''; }
+        delete step.result;
+      }
+      for (const key of ['headSha', 'mergeRequestUrl', 'ciUrl', 'releaseFlowId', 'moduleName', 'test-writebackConfirmed', 'prod-writebackConfirmed']) delete run.outputs[key];
+      delete run.mrStatus;
+      run.outputs.branch = branch;
+      run.checkpoint = null;
+      run.approval = null;
+      run.pendingInput = { action, stepId: 'develop', text: revisionText, attachmentIds: revision.attachmentIds, revisionId: revision.id, at: revision.createdAt };
+      run.currentStepId = 'develop';
+      run.recovery = true;
+      run.status = 'paused';
+      this._enqueue(run);
+      this._event(id, { type: 'development.returned', stepId: 'develop', message: `已返回需求开发（第 ${revision.number} 轮修改），继续使用分支 ${branch}。`, detail: { revisionId: revision.id, text: revisionText, attachmentIds: revision.attachmentIds, fromStepId: revision.fromStepId } });
+      for (const attachment of attachments) this._event(id, { type: 'attachment.added', stepId: 'develop', attachmentId: attachment.id, message: `已保存修改附件：${attachment.name}`, detail: { attachmentId: attachment.id, name: attachment.name, mediaType: attachment.mediaType, size: attachment.size, sha256: attachment.sha256, source: attachment.source, revisionId: revision.id } });
+      return this.get(id);
+    }
+    if (action === 'confirm_plan') {
+      if (run.status !== 'awaiting_input' || run.checkpoint?.kind !== 'plan') throw apiError('当前没有待确认的执行步骤计划。', 409);
+      const checkpoint = run.checkpoint;
+      if (input.digest && input.digest !== checkpoint.digest) throw apiError('待确认的步骤列表已变化，请刷新后重试。', 409);
+      const candidates = run.steps.filter(s => s.id !== 'plan');
+      const validSet = new Set(candidates.map(s => s.id));
+      const rawSteps = Array.isArray(input.steps) ? input.steps : [];
+      const selectedIds = [...new Set(rawSteps.filter(stepId => typeof stepId === 'string' && validSet.has(stepId)))];
+      if (!selectedIds.length) throw apiError('请至少勾选一个要执行的步骤。');
+      const selectedSet = new Set(selectedIds);
+      for (const candidate of candidates) {
+        if (selectedSet.has(candidate.id)) {
+          candidate.status = 'pending';
+          candidate.summary = '';
+        } else {
+          candidate.status = 'skipped';
+          candidate.summary = '在「确认执行步骤」中未勾选，已跳过。';
+        }
+      }
+      run.options = {
+        ...run.options,
+        createRequirement: selectedSet.has('create'),
+        testConfig: selectedSet.has('test-config'),
+        prodConfig: selectedSet.has('prod-config'),
+        mergeBack: selectedSet.has('mergeback'),
+      };
+      const rememberHabit = input.rememberHabit !== false;
+      if (rememberHabit) {
+        this.store.saveStepPreferences({
+          inputMode: run.inputMode || 'description',
+          selectedStepIds: selectedIds,
+          candidateStepIds: candidates.map(s => s.id),
+        });
+      }
+      const planStep = run.steps.find(s => s.id === 'plan');
+      const skippedCount = candidates.length - selectedIds.length;
+      const selectedNames = candidates.filter(s => selectedSet.has(s.id)).map(s => s.name);
+      const skippedNames = candidates.filter(s => !selectedSet.has(s.id)).map(s => s.name);
+      const summary = `已确认执行 ${selectedIds.length} 个步骤${skippedCount ? `（跳过 ${skippedCount} 个）` : ''}${rememberHabit ? '，已记录你的选择习惯' : ''}。`;
+      if (planStep) {
+        planStep.status = 'succeeded';
+        planStep.summary = summary;
+        planStep.result = {
+          status: 'completed',
+          summary,
+          details: `**本次执行步骤（${selectedIds.length}）**：${selectedNames.join('、')}${skippedNames.length ? `\n\n**已跳过步骤（${skippedNames.length}）**：${skippedNames.join('、')}` : ''}`,
+          evidence: [],
+          questions: [],
+          artifacts: [],
+          confirmationRequired: false,
+          outputs: {},
+        };
+      }
+      run.checkpoint = null;
+      const next = candidates.find(s => !['succeeded', 'skipped'].includes(s.status));
+      this._event(id, { type: 'step.completed', stepId: 'plan', message: summary });
+      if (!next) {
+        run.currentStepId = '';
+        run.status = 'completed';
+        this._save(run);
+      } else {
+        run.currentStepId = next.id;
+        this._enqueue(run);
+        this._event(id, { type: 'system', stepId: next.id, message: `步骤计划已确认，开始执行：${next.name}。` });
+      }
+      return this.get(id);
+    }
     if (action === 'skip') {
       if (TERMINAL.has(run.status)) throw apiError('当前工作流已经结束。', 409);
       const targetId = typeof input.stepId === 'string' && input.stepId.trim() ? input.stepId.trim() : run.currentStepId;
@@ -241,6 +440,7 @@ export class WorkflowEngine extends EventEmitter {
   _enqueue(run) {
     if (TERMINAL.has(run.status)) throw apiError('已结束的工作流不能继续执行。', 409);
     run.status = 'queued';
+    run.executionVersion = randomUUID();
     const step = run.steps.find(x => x.id === run.currentStepId);
     if (step && !['succeeded', 'skipped'].includes(step.status)) step.status = 'pending';
     this._save(run);
@@ -250,7 +450,8 @@ export class WorkflowEngine extends EventEmitter {
 
   _save(run) {
     run.updatedAt = now();
-    this.store.saveRun(run);
+    const { smurfsAuthReady: _transient, ...persisted } = run;
+    this.store.saveRun(persisted);
     this._event(run.id, { type: 'run.updated', status: run.status, stepId: run.currentStepId, message: '工作流状态已更新。' });
   }
 
@@ -267,10 +468,24 @@ export class WorkflowEngine extends EventEmitter {
   }
 
   async _drain() {
-    if (this.draining || this.active || this.closing) return;
+    if (this.draining || this.active || this.statusActive || this.closing) return;
     this.draining = true;
     try {
-      while (!this.active && !this.closing && this.queue.length) {
+      while (!this.active && !this.statusActive && !this.closing && (this.queue.length || this.statusQueue.length)) {
+        if (!this.queue.length) {
+          const job = this.statusQueue.shift();
+          try { this._startMrStatus(job); }
+          catch (cause) {
+            if (this.statusActive?.job === job) this.statusActive = null;
+            this.statusJobs.delete(job.runId);
+            try {
+              const fresh = this.get(job.runId);
+              if (fresh.mrStatus?.url === job.target.url) { fresh.mrStatus.refreshing = false; fresh.mrStatus.error = 'MR 状态同步未能启动，请重新刷新。'; this._save(fresh); }
+              this._event(job.runId, { type: 'mr.status.failed', stepId: 'ci', level: 'warn', message: `MR 状态同步未能启动：${cause.message}` });
+            } catch { /* The owning run may have become unreadable. Other workflows must continue. */ }
+          }
+          continue;
+        }
         const id = this.queue.shift();
         let run;
         try { run = this.get(id); } catch { continue; }
@@ -289,14 +504,93 @@ export class WorkflowEngine extends EventEmitter {
       }
     } finally {
       this.draining = false;
-      if (!this.active && this.queue.length && !this.closing) this._schedule();
+      if (!this.active && !this.statusActive && (this.queue.length || this.statusQueue.length) && !this.closing) this._schedule();
     }
   }
 
+  _startMrStatus(job) {
+    const run = this.get(job.runId);
+    if (getCurrentMergeRequestUrl(run) !== job.target.url) {
+      this.statusJobs.delete(job.runId);
+      return;
+    }
+    const active = { job, handle: null, settled: null };
+    this.statusActive = active;
+    const attemptDir = path.join(this.store.runDir(run.id), 'status-checks', job.id);
+    try {
+      if (this.pluginStore?.getPublicConfig()?.agent?.mode === 'api') throw apiError('当前 API 执行器没有工蜂读取工具，请使用已连接工蜂 MCP 的 CLI 同步状态。');
+      fs.mkdirSync(attemptDir, { recursive: true, mode: 0o700 });
+      this._event(run.id, { type: 'mr.status.refreshing', stepId: 'ci', message: '正在同步 MR 最新状态。' });
+      active.handle = this.runner.execute({
+        run: { ...run, attachments: [], revisions: [] }, step: { id: 'mr-status', name: '同步 MR 状态' },
+        attemptDir, prompt: buildMrStatusPrompt(job.target), sessionId: undefined,
+        onEvent: event => { if (this.statusActive === active) this._event(run.id, { ...event, stepId: 'ci', statusSync: true }); },
+      });
+      const timeout = setTimeout(() => active.handle?.cancel(), 120_000);
+      timeout.unref();
+      active.settled = Promise.resolve(active.handle.promise)
+        .catch(cause => ({ exitCode: -1, error: cause.message }))
+        .then(outcome => this._finishMrStatus(active, outcome))
+        .catch(cause => {
+          this._event(job.runId, { type: 'system', stepId: 'ci', level: 'error', message: `保存 MR 状态失败：${cause.message}` });
+        })
+        .finally(() => {
+          clearTimeout(timeout);
+          if (this.statusActive === active) this.statusActive = null;
+          if (this.statusJobs.get(job.runId) === job) this.statusJobs.delete(job.runId);
+          this._schedule();
+        });
+    } catch (cause) {
+      this._finishMrStatus(active, { exitCode: -1, error: cause.message });
+      this.statusActive = null;
+      this.statusJobs.delete(job.runId);
+    }
+  }
+
+  _finishMrStatus(active, outcome = {}) {
+    if (this.statusActive !== active) return;
+    const { job } = active;
+    const run = this.get(job.runId);
+    if (getCurrentMergeRequestUrl(run) !== job.target.url) return;
+    const previous = run.mrStatus?.url === job.target.url ? run.mrStatus : {};
+    let status, error = '';
+    try {
+      if (outcome.exitCode !== 0 || outcome.error || outcome.wasCanceled) throw new Error(outcome.error || 'MR 状态同步已中断，请重新刷新。');
+      status = parseMrStatusResult(outcome.result, job.target.url);
+    } catch (cause) { error = String(cause.message || 'MR 状态同步失败。').slice(0, 1000); }
+    run.mrStatus = { ...previous, ...(status || {}), url: job.target.url, refreshing: false, lastAttemptAt: now(), error, ...(status ? { checkedAt: now() } : {}) };
+    this._save(run);
+    const labels = { merged: '已合并', opened: '待合并', reopened: '已重新打开', closed: '已关闭' };
+    this._event(run.id, { type: error ? 'mr.status.failed' : 'mr.status.updated', stepId: 'ci', level: error ? 'warn' : 'info', message: error ? `MR 状态同步失败：${error}` : `MR 最新状态：${labels[status.state]}。` });
+  }
+
   async _start(run) {
+    const executionVersion = run.executionVersion;
     let step = run.steps.find(x => x.id === run.currentStepId && !['succeeded', 'skipped'].includes(x.status));
     if (!step) step = run.steps.find(x => !['succeeded', 'skipped'].includes(x.status));
     if (!step) { run.status = 'completed'; this._save(run); return; }
+    if (step.id === 'plan') {
+      const prefs = this.store.getStepPreferences();
+      const selectedSteps = recommendedStepsFor(run, prefs);
+      const defaultSteps = run.steps.filter(x => x.id !== 'plan' && x.status !== 'skipped').map(x => x.id);
+      const result = {
+        summary: prefs.usageCount > 0
+          ? `已根据你的使用习惯预选了 ${selectedSteps.length} 个步骤，可直接确认开始，或按需增减。`
+          : '请勾选本次工作流需要执行的步骤，确认后将按顺序执行并记住你的选择习惯。',
+        details: '',
+        questions: [],
+        artifacts: [],
+        confirmationRequired: false,
+      };
+      this._checkpoint(run, step, result, `plan-${randomUUID()}`, 'plan', {
+        selectedSteps,
+        defaultSteps,
+        habitApplied: prefs.usageCount > 0,
+        habitUsageCount: prefs.usageCount,
+        stepStats: prefs.stepStats,
+      });
+      return;
+    }
     if (step.id === 'remote-review') {
       const mrStep = run.steps.find(x => x.id === 'mr');
       if (mrStep && !['succeeded', 'skipped'].includes(mrStep.status)) {
@@ -313,9 +607,9 @@ export class WorkflowEngine extends EventEmitter {
         branch = response.stdout.trim();
       } catch { /* The branch preparation node should establish a tracked feature workspace. */ }
       run = this.get(run.id);
-      if (run.status !== 'queued' || this.closing) return;
+      if (run.status !== 'queued' || run.executionVersion !== executionVersion || this.closing) return;
       step = run.steps.find(x => x.id === step.id);
-      const expectedBranch = run.outputs.branch || '';
+      const expectedBranch = run.developmentContext?.branch || run.sourceContext?.branch || run.outputs.branch || '';
       if (!branch || branch === 'master' || (expectedBranch && expectedBranch !== branch)) {
         const message = branch === 'master' ? '开发目录仍在 master，请先准备需求特性分支后继续。'
           : !branch ? '无法确认当前特性分支，请先检查开发目录和分支状态。'
@@ -325,6 +619,7 @@ export class WorkflowEngine extends EventEmitter {
         return;
       }
       run.outputs.branch = branch;
+      if (step.id === 'develop' && !run.sourceContext) run.sourceContext = { branch, workspacePath: run.workspacePath };
       this.store.saveRun(run);
     }
     const verifyConfig = VERIFY_WRITEBACK_STEPS[step.id];
@@ -336,7 +631,7 @@ export class WorkflowEngine extends EventEmitter {
       return;
     }
     run = this.get(run.id);
-    if (run.status !== 'queued' || this.closing) return;
+    if (run.status !== 'queued' || run.executionVersion !== executionVersion || this.closing) return;
     step = run.steps.find(x => x.id === step.id);
     run.currentStepId = step.id;
     run.status = 'running';
@@ -353,16 +648,19 @@ export class WorkflowEngine extends EventEmitter {
     run.pendingInput = null;
     run.recovery = false;
     this._save(run);
-    if (this.get(run.id).status !== 'running' || this.closing) return;
+    if (this.get(run.id).status !== 'running' || this.get(run.id).executionVersion !== executionVersion || this.closing) return;
     this._event(run.id, { type: 'step.started', stepId: step.id, attempt: attempt.number, message: `开始${step.name}。` });
-    if (this.get(run.id).status !== 'running' || this.closing) return;
+    if (this.get(run.id).status !== 'running' || this.get(run.id).executionVersion !== executionVersion || this.closing) return;
     const active = { runId: run.id, stepId: step.id, attemptId: attempt.id, intent: null, handle: null };
     this.active = active;
     const attemptDir = path.join(this.store.runDir(run.id), 'attempts', attempt.id);
     fs.mkdirSync(attemptDir, { recursive: true, mode: 0o700 });
     try {
+      const smurfsCookie = SMURFS_STEPS.has(step.id) ? this._getSmurfsCookie(run.id) : '';
+      const stepEnv = smurfsCookie ? { SMURFS_COOKIE: smurfsCookie } : undefined;
       active.handle = this.runner.execute({
         run, step, attemptDir, prompt, sessionId: run.sessionId || undefined,
+        ...(stepEnv ? { env: stepEnv } : {}),
         onEvent: event => {
           if (this.active !== active) return;
           if (event.rawType === 'thread.started' && typeof event.detail?.sessionId === 'string') {
@@ -429,6 +727,15 @@ export class WorkflowEngine extends EventEmitter {
       this._event(run.id, { type: 'step.failed', stepId: step.id, level: 'error', message: attempt.error });
       return;
     }
+    if (run.developmentContext) {
+      const pinned = run.developmentContext;
+      if (result.outputs?.branch?.trim() && result.outputs.branch.trim() !== pinned.branch) throw apiError('继续修改必须使用原需求分支，节点返回了其他分支。', 409);
+      if (result.outputs?.workspacePath?.trim() && fs.realpathSync(result.outputs.workspacePath.trim()) !== fs.realpathSync(pinned.workspacePath)) throw apiError('继续修改必须使用原需求开发目录。', 409);
+      if (CODE_EDIT_STEPS.has(step.id)) {
+        const actualBranch = execFileSync('git', ['-C', pinned.workspacePath, 'symbolic-ref', '--short', 'HEAD'], { encoding: 'utf8', timeout: 10000 }).trim();
+        if (actualBranch !== pinned.branch) throw apiError('执行后分支与原需求分支不一致，请切回原分支后重试。', 409);
+      }
+    }
     attempt.result = result;
     step.result = result;
     step.summary = result.summary;
@@ -491,6 +798,7 @@ export class WorkflowEngine extends EventEmitter {
       if (!actualBranch || actualBranch === 'master') throw apiError('分支准备尚未建立可验证的非 master 特性分支。');
       if (result.outputs?.branch && result.outputs.branch !== actualBranch) throw apiError('分支准备返回的分支与开发目录当前分支不一致。');
       run.outputs.branch = actualBranch;
+      if (!run.sourceContext) run.sourceContext = { branch: actualBranch, workspacePath: run.workspacePath };
     }
     if (result.status === 'failed') {
       run.status = 'failed'; step.status = 'failed'; attempt.status = 'failed'; attempt.error = result.summary;
@@ -517,8 +825,12 @@ export class WorkflowEngine extends EventEmitter {
       this._event(run.id, { type: 'system', message: '所有必需步骤已完成，需求交付记录已保留。' });
     } else {
       run.currentStepId = next.id;
-      if (run.options.autoContinue) this._enqueue(run);
-      else { run.status = 'paused'; this._save(run); this._event(run.id, { type: 'system', message: '本步骤已完成，按设置暂停在下一步。' }); }
+      if (run.options.autoContinue && step.id !== 'ci') this._enqueue(run);
+      else {
+        run.status = 'paused';
+        this._save(run);
+        this._event(run.id, { type: 'system', message: step.id === 'ci' ? 'CI 检查结果已保存，流程已暂停。请查看检查结果，自行处理发布 MR 合并后再继续后续步骤。' : '本步骤已完成，按设置暂停在下一步。' });
+      }
     }
   }
 
@@ -539,6 +851,11 @@ export class WorkflowEngine extends EventEmitter {
       ...(inferredBranch ? { targetBranch: inferredBranch } : {}),
       ...(extra.heading ? { heading: extra.heading } : {}),
       ...(Array.isArray(extra.actions) ? { actions: extra.actions } : {}),
+      ...(Array.isArray(extra.selectedSteps) ? { selectedSteps: extra.selectedSteps } : {}),
+      ...(Array.isArray(extra.defaultSteps) ? { defaultSteps: extra.defaultSteps } : {}),
+      ...(extra.habitApplied !== undefined ? { habitApplied: Boolean(extra.habitApplied) } : {}),
+      ...(Number.isFinite(Number(extra.habitUsageCount)) ? { habitUsageCount: Number(extra.habitUsageCount) } : {}),
+      ...(extra.stepStats && typeof extra.stepStats === 'object' ? { stepStats: extra.stepStats } : {}),
     };
     this._save(run);
     this._event(run.id, { type: kind === 'approval' ? 'approval.required' : 'input.required', stepId: step.id, message: run.checkpoint.message });
@@ -546,6 +863,13 @@ export class WorkflowEngine extends EventEmitter {
 
   async shutdown() {
     this.closing = true;
+    for (const job of this.statusQueue.splice(0)) {
+      this.statusJobs.delete(job.runId);
+      const run = this.get(job.runId);
+      if (run.mrStatus?.url === job.target.url) { run.mrStatus.refreshing = false; run.mrStatus.error = '应用退出，状态同步已取消。'; this._save(run); }
+    }
+    const statusActive = this.statusActive;
+    if (statusActive) { statusActive.handle?.cancel(); await statusActive.settled; }
     for (const id of this.queue.splice(0)) {
       const run = this.get(id);
       if (run.status === 'queued') { run.status = 'paused'; this._save(run); }
